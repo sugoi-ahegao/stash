@@ -16,6 +16,7 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 
 - feat(loops): loop rating page, rating batches and the loop generator plugin `30ce889d8` ([details](docs/fork-changelog/2026-11-24-feature-loops.md))
 - feat(tooling): scripts/phone opens a checkout's dev UI on a phone on the Wi-Fi `78434543c`
+- fix(loops): recut from this stash's file path and skip a scene that fails instead of ending the run `8a96183a1`
 - fix(loops): batches open only when full, centred generator status, platform-free fingerprint `caf9540da` ([details](docs/fork-changelog/2026-11-24-feat-loops-batch-fix.md))
 - tune(ui): phone layout: one scene per row, tidier list toolbar, / opens scenes `bd550ce9a` ([details](docs/fork-changelog/2026-11-24-feat-mobile-optimization.md))
 
