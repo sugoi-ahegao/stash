@@ -939,6 +939,22 @@
           "heading": "Golden tag"
         },
         "heading": "This Library",
+        "loops_folder": {
+          "description": "The loop detector's output folder (one subfolder per scene with result.json and its loop clips). The Loops page rates these clips in place; after changing it, import again from the Loops page.",
+          "heading": "Loops folder"
+        },
+        "loops_batch_size": {
+          "description": "How many scenes the Loops page rates at a time. The next batch opens when few pairs are left.",
+          "heading": "Loop rating batch size"
+        },
+        "loops_generator": {
+          "description": "Generates new loops for the Loops page in the background. Start works through played scenes first until you press Stop; Stop finishes the scene it is on.",
+          "heading": "Loop generator"
+        },
+        "loops_max_shows": {
+          "description": "A loop clip retires after it has been shown this many times.",
+          "heading": "Loop clip shown at most"
+        },
         "view_on_hover": {
           "description": "Resting the cursor on a scene card for a few seconds records a view, as opening the scene does. Needs scene play history enabled.",
           "landing": "Record a view on hover on the landing page",
@@ -1318,6 +1334,7 @@
     "generic": "Loading…",
     "plugins": "Loading plugins…"
   },
+  "loops": "Loops",
   "login": {
     "login": "Login",
     "username": "Username",

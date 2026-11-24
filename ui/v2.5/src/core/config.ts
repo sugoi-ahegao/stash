@@ -123,6 +123,12 @@ export interface IUIConfig {
   goldenTagId?: string;
   viewOnHoverLanding?: boolean;
   viewOnHoverScenes?: boolean;
+  // the loop detector's output folder; the server reads it (resolver_fork_loop_rating.go)
+  loopsFolder?: string;
+  loopsBatchSize?: number; // scenes per rating batch (default 8)
+  loopsMaxShows?: number; // showings that retire a clip (default 4)
+  loopsReturnAfter?: number; // batches before a scene may return (default 3)
+  loopsClipsPerScene?: number; // clips cut per scene by the generator (default 6)
 }
 
 export function getFrontPageContent(

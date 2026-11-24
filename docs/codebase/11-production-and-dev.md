@@ -130,6 +130,7 @@ scripts/prod ship            # decides UI-only vs full from what changed
 scripts/prod ship --ui       # force UI-only
 scripts/prod ship --full     # force a full rebuild + restart
 scripts/prod status          # what production runs, and how far this checkout differs
+scripts/prod plugins         # copy plugins/ into production's plugins_path (--dry-run shows only)
 ```
 
 `ship` ships **the checkout you run it from**: the main checkout or any worktree,

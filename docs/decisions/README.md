@@ -14,6 +14,7 @@ purpose. Each one is short: the problem, what was chosen, what it costs.
 | 0006 | [A UI-only ship still restarts production](0006-ui-ship-restarts.md) | 2026-10-24 |
 | 0007 | [The fork keeps its own changelog](0007-fork-changelog.md) | 2026-10-24 |
 | 0008 | [Search suggestions are built in the UI from tiered find* queries](0008-search-suggestions-ui-only.md) | 2026-11-15 |
+| 0009 | [Loop rating keeps its own SQLite file, outside Stash's database](0009-loop-rating-storage.md) | 2026-11-24 |
 
 ## Adding one
 

@@ -1,0 +1,84 @@
+# fork: loop rating (src/components/LoopRating)
+fragment LoopCandidateData on LoopCandidate {
+  id
+  scene_id
+  status
+  start_seconds
+  end_seconds
+  clip_url
+}
+
+fragment LoopModelFitData on LoopModelFit {
+  id
+  picks
+  accuracy
+  baseline_accuracy
+  first_shown_weight
+  first_shown_pick_rate
+  repeat_agreement
+  repeats
+  weights {
+    name
+    weight
+    change
+  }
+  same_scene_accuracy
+  cross_scene_accuracy
+  same_scene_picks
+  cross_scene_picks
+  created_at
+}
+
+query LoopRatingNextPair($session_id: String!) {
+  loopRatingNextPair(session_id: $session_id) {
+    pair_type
+    scene_id
+    scene_title
+    scene_b_id
+    scene_b_title
+    loop_a {
+      ...LoopCandidateData
+    }
+    loop_b {
+      ...LoopCandidateData
+    }
+    first_shown_id
+    is_repeat
+  }
+}
+
+query LoopRatingStats($session_id: String) {
+  loopRatingStats(session_id: $session_id) {
+    batch {
+      number
+      scenes_in_batch
+      pairs_left
+      scenes_waiting
+      batches_waiting
+      scenes_returning
+    }
+    session_picks
+    total_picks
+    decisive_picks
+    pairs
+    pairs_rated
+    scenes
+    loops_with_clips
+    loops_without_clips
+  }
+}
+
+query LoopModelReadout {
+  loopModelReadout {
+    current {
+      ...LoopModelFitData
+    }
+    previous {
+      ...LoopModelFitData
+    }
+  }
+}
+
+query LoopGeneratorStatus {
+  loopGeneratorStatus
+}

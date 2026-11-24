@@ -950,3 +950,35 @@ conflict.
 ⚠️ `internal/api/scene_featured.go` and `ui/v2.5/src/core/featured.ts` both name the two
 custom fields. Change one and you must change the other. The group ID itself is one
 setting both sides read.
+
+## Loop rating and the loop generator
+
+`/loops` shows two short hard-cut loops and records which Pranav prefers; the picks fit a
+small taste model (`pkg/looprating/model.go`). Its design and storage are in
+[decision 0009](../decisions/0009-loop-rating-storage.md); this is the map.
+
+- **Storage:** `loops.sqlite` next to Stash's database, opened by `pkg/looprating/db.go`,
+  numbered steps in `pkg/looprating/schema/` (1-5: candidates and picks, pick timing,
+  detector versions, batches, returning scenes). Not Stash's schema, not `migrations_fork/`.
+  Clips live in the **loops folder** (UI config `loopsFolder`), paths stored relative to it.
+- **Resolvers:** `internal/api/resolver_fork_loop_rating.go`, schema
+  `graphql/schema/types/fork-loop-rating.graphql`. `loopCandidatesImport` reads
+  result.json files under the loops folder (`pkg/looprating/import.go`, one or two
+  levels deep, so both the prototype's `out2/<scene>/` and the generator's
+  `generated/<oshash>/` work). `loopRatingImportData(path)` merges another loops.sqlite
+  (`pkg/looprating/importdata.go`), which is how dev's picks reach production.
+- **Batches** (`pkg/looprating/batches.go`): pairs come only from the active batch of
+  scenes; a clip retires after `loopsMaxShows` showings; the next batch opens when fewer
+  than 5 pairs remain; a scene can return after `loopsReturnAfter` batches. Settings are UI
+  config, tuned on `/loops` (`LoopBatchControls.tsx`).
+- **Generator plugin** (`plugins/loop-generator/`, a Stash raw-interface plugin): Start
+  runs the task `Generate loops`, Stop (`loopGeneratorStop`) writes `generated/stop.flag`
+  and the run exits after its scene. Scenes are random among those with an O counter of 1
+  or more. NudeNet runs on the GPU (onnxruntime-gpu), clips encode with NVENC, analysis
+  decode is on the CPU unless the task arg `decode: gpu` is given. It registers a detector
+  version at each run start (`loopDetectorVersion`) and stamps every candidate with it. Its
+  README has the Windows venv setup.
+- **Shipping the plugin:** `scripts/prod ship` doesn't copy it. `scripts/prod plugins`
+  copies `plugins/` into production's `plugins_path`; the venv, `python_path` and the loops
+  folder are one-time Windows-side setup.
+

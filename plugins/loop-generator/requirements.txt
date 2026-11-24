@@ -1,0 +1,6 @@
+# Loop generator plugin. Install into its own venv and point Stash's Python setting at it
+# (see README.md). nudenet is installed separately with --no-deps, because it depends on
+# the CPU-only onnxruntime, which would shadow onnxruntime-gpu.
+onnxruntime-gpu[cuda,cudnn]==1.32.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95

@@ -1,0 +1,239 @@
+# fork: loop rating. Pranav compares two loops of the same scene; the picks train a
+# small taste model. Storage: loops.sqlite (pkg/looprating/db.go), not Stash's DB. Rating is never a view or a play.
+
+"A candidate loop of a scene: a picked loop with a clip, or a scored window without one"
+type LoopCandidate {
+  id: ID!
+  scene_id: ID!
+  "picked, near_miss or rejected"
+  status: String!
+  reject_reason: String
+  "the detector's rank among its picks (1 = best); null if not picked"
+  rank: Int
+  window_start: Float!
+  window_end: Float!
+  start_seconds: Float
+  end_seconds: Float
+  "URL of the loop clip, null if no clip was cut"
+  clip_url: String
+  "the detector's features for this window and loop"
+  features: Map!
+}
+
+type LoopRatingPair {
+  "same_scene or cross_scene"
+  pair_type: String!
+  "loop_a's scene"
+  scene_id: ID!
+  scene_title: String!
+  "loop_b's scene (the same as scene_id for a same-scene pair)"
+  scene_b_id: ID!
+  scene_b_title: String!
+  "the lower-id loop; answers are given in terms of loop_a and loop_b"
+  loop_a: LoopCandidate!
+  loop_b: LoopCandidate!
+  "which of the two to show first (left on desktop, first on a phone)"
+  first_shown_id: ID!
+  "true when this pair was rated before and is re-asked to measure consistency"
+  is_repeat: Boolean!
+}
+
+"""
+the rating batch: pairs are drawn only from the active batch of scenes, a clip retires after
+it has been shown loopsMaxShows times, and the next batch opens when few pairs are left
+"""
+type LoopBatchInfo {
+  number: Int!
+  scenes_in_batch: Int!
+  "same-scene pairs of unretired clips left in the active batch"
+  pairs_left: Int!
+  "new generated scenes waiting for a batch"
+  scenes_waiting: Int!
+  "full batches of those"
+  batches_waiting: Int!
+  "scenes in the active batch that are coming back from an earlier batch"
+  scenes_returning: Int!
+}
+
+type LoopRatingStats {
+  batch: LoopBatchInfo!
+  session_picks: Int!
+  total_picks: Int!
+  "picks that chose A or B (not both bad or can't tell)"
+  decisive_picks: Int!
+  "same-scene pairs of loops that have clips"
+  pairs: Int!
+  pairs_rated: Int!
+  scenes: Int!
+  loops_with_clips: Int!
+  loops_without_clips: Int!
+}
+
+type LoopModelFeatureWeight {
+  name: String!
+  weight: Float!
+  "change since the previous fit"
+  change: Float
+}
+
+type LoopModelFit {
+  id: ID!
+  picks: Int!
+  "leave-one-out share of decisive picks the model predicts; null with too few picks"
+  accuracy: Float
+  "share of decisive picks where the detector's own score agreed"
+  baseline_accuracy: Float
+  "the model's first-shown bias (log-odds; positive = the first one is favoured)"
+  first_shown_weight: Float!
+  "share of decisive picks that went to the loop shown first"
+  first_shown_pick_rate: Float
+  "share of re-asked pairs answered the same as before"
+  repeat_agreement: Float
+  repeats: Int!
+  weights: [LoopModelFeatureWeight!]!
+  "leave-one-out accuracy on same-scene picks (which moment)"
+  same_scene_accuracy: Float
+  "leave-one-out accuracy on cross-scene picks (which scene and moment)"
+  cross_scene_accuracy: Float
+  same_scene_picks: Int!
+  cross_scene_picks: Int!
+  "each scene's learned preference from cross-scene picks, highest first; for a scene ranking"
+  scene_terms: [LoopSceneTerm!]!
+  created_at: Time!
+}
+
+type LoopSceneTerm {
+  scene_id: ID!
+  term: Float!
+}
+
+type LoopModelReadout {
+  current: LoopModelFit
+  previous: LoopModelFit
+}
+
+"A or B; BOTH_GOOD and BOTH_BAD are ties with an absolute label. CANT_TELL is no longer offered but old picks keep it."
+enum LoopComparisonAnswer {
+  A
+  B
+  CANT_TELL
+  BOTH_GOOD
+  BOTH_BAD
+}
+
+"what a note is about: loop_a, loop_b, or the pair / scene as a whole"
+enum LoopNoteTarget {
+  A
+  B
+  PAIR
+}
+
+input LoopNoteInput {
+  "A and B mean loop_a_id and loop_b_id, not what was shown first"
+  target: LoopNoteTarget!
+  note: String!
+}
+
+input LoopComparisonInput {
+  "the lower id of the pair"
+  loop_a_id: ID!
+  loop_b_id: ID!
+  first_shown_id: ID!
+  "in terms of loop_a_id / loop_b_id, not of what was shown first"
+  answer: LoopComparisonAnswer!
+  notes: [LoopNoteInput!]
+  flips: Int
+  is_repeat: Boolean
+  session_id: String!
+  "phone or desktop"
+  device: String!
+  "version id of the question the page asked (its wording lives in the UI)"
+  question: String
+  "ms from the pair first playing to the answer, leaving out hidden-tab and note-box time"
+  decision_ms: Int
+}
+
+type LoopImportResult {
+  candidates: Int!
+  with_clips: Int!
+  scenes: Int!
+  "result.json files whose source video matched no scene in this library"
+  unmatched: [String!]!
+}
+
+extend type Query {
+  "the next same-scene pair to rate in this session; null when every pair is done"
+  loopRatingNextPair(session_id: String!): LoopRatingPair
+  loopRatingStats(session_id: String): LoopRatingStats!
+  loopModelReadout: LoopModelReadout!
+  "ids of scenes that already have loop candidates (the generator plugin skips them)"
+  loopScenesWithLoops: [ID!]!
+  """
+  the loop generator plugin's status file (<loops folder>/generated/status.json):
+  running, last run, scenes done, what ran on the GPU, warnings. Null before its first run.
+  """
+  loopGeneratorStatus: Map
+  "scenes due to come back to rating whose new clips the generator has yet to cut"
+  loopRecutDue: [ID!]!
+}
+
+type LoopDataImportResult {
+  detector_versions: Int!
+  candidates: Int!
+  picks: Int!
+  picks_already_present: Int!
+  notes: Int!
+  fits: Int!
+  batches: Int!
+  "rows left out because their scene or loop wasn't found here"
+  skipped_rows: Int!
+  "scene ids in the source file that have no matching scene in this library"
+  unmatched_scene_ids: [ID!]!
+}
+
+extend type Mutation {
+  """
+  merge another loops.sqlite (a copy kept outside Stash's folder, e.g. the dev library's)
+  into this one: versions, candidates, picks, notes, fits and batches. Scenes are matched by
+  oshash/md5 and loops by (scene, source, window start). Safe to repeat.
+  """
+  loopRatingImportData(path: String!): LoopDataImportResult!
+  "ask the running loop generator to stop after the scene it is on (it checks between scenes)"
+  loopGeneratorStop: Boolean!
+}
+
+"a version of the loop detector: its code and full settings; any change is a new version"
+type LoopDetectorVersion {
+  id: ID!
+  fingerprint: String!
+  code_version: String
+  "true if this call registered it"
+  is_new: Boolean!
+  "what changed against the previous version"
+  diff: [String!]!
+  note: String
+  created_at: Time!
+}
+
+input LoopDetectorVersionInput {
+  "sha256 of the detector code files plus the full settings"
+  fingerprint: String!
+  settings: Map!
+  code_version: String
+  code_hash: String
+  note: String
+}
+
+extend type Mutation {
+  "register the loop detector version a generator run uses (a no-op if it's known)"
+  loopDetectorVersion(input: LoopDetectorVersionInput!): LoopDetectorVersion!
+  loopComparisonAdd(input: LoopComparisonInput!): ID!
+  "refit the taste model on every pick so far and store the fit"
+  loopModelRefit(session_id: String): LoopModelReadout!
+  """
+  import the loop detector's output from the loops folder setting (UI config loopsFolder,
+  laid out <folder>/<anything>/result.json). Loops are matched to scenes by the source
+  file's fingerprint, else its file name.
+  """
+  loopCandidatesImport: LoopImportResult!
+}

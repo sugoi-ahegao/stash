@@ -14,7 +14,7 @@ ask() {
 	exit 0
 }
 
-if [[ "$cmd" =~ scripts/prod[[:space:]]+(setup|ship|start|stop|autostart) ]]; then
+if [[ "$cmd" =~ scripts/prod[[:space:]]+(setup|ship|plugins|start|stop|autostart) ]]; then
 	ask "This changes production (scripts/prod ${BASH_REMATCH[1]}). Production is the library actually in use."
 fi
 if [[ "$cmd" =~ scripts/prod[[:space:]]+pull-data ]]; then

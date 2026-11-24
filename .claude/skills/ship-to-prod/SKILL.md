@@ -43,6 +43,10 @@ scripts/prod ship --full   # force a rebuild of stash.exe
 Both paths restart `stash.exe`. Don't skip the restart: a UI-only ship without one serves
 a blank page ([decision 0006](../../../docs/decisions/0006-ui-ship-restarts.md)).
 
+Plugins (`plugins/`) are not part of `ship`: `scripts/prod plugins` copies them into
+production's `plugins_path` (it asks like `ship` does; `--dry-run` shows the changes).
+Reload plugins afterwards (`reloadPlugins`, or Settings > Plugins).
+
 ## After
 
 - `scripts/prod status` should show the shipped commit.

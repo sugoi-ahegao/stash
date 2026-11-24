@@ -1,0 +1,28 @@
+# fork: loop rating (src/components/LoopRating)
+mutation LoopComparisonAdd($input: LoopComparisonInput!) {
+  loopComparisonAdd(input: $input)
+}
+
+mutation LoopModelRefit($session_id: String) {
+  loopModelRefit(session_id: $session_id) {
+    current {
+      ...LoopModelFitData
+    }
+    previous {
+      ...LoopModelFitData
+    }
+  }
+}
+
+mutation LoopCandidatesImport {
+  loopCandidatesImport {
+    candidates
+    with_clips
+    scenes
+    unmatched
+  }
+}
+
+mutation LoopGeneratorStop {
+  loopGeneratorStop
+}

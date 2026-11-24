@@ -1,0 +1,12 @@
+# fork: loop generator for the loop rating page (/loops). See README.md.
+name: Loop Generator
+description: Finds short hard-cut loops in played scenes for the Loops page. NudeNet on CUDA and NVENC clips with a CPU fallback; decode on the CPU (NVDEC optional).
+version: 1.0
+exec:
+  - python
+  - "{pluginDir}/loopgen.py"
+interface: raw
+tasks:
+  - name: Generate loops
+    description: Works through played scenes until stopped (Stop on /loops, or Cancel here). Stop finishes the current scene first.
+    defaultArgs: {}

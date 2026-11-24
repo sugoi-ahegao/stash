@@ -347,6 +347,25 @@ cmd_autostart() {
 	info "Stash will start when you log in to Windows"
 }
 
+# copy this checkout's plugins/ into production's plugins folder (its plugins_path),
+# showing what changes first. Leaves other plugins alone; --dry-run only shows.
+cmd_plugins() {
+	local dry="" dir src="$REPO/plugins"
+	[[ "${1:-}" == "--dry-run" ]] && dry=1
+	[[ -d "$src" ]] || die "no plugins/ folder in $REPO"
+	dir="$(sed -n 's/^plugins_path: *//p' "$PROD/config.yml" | tr -d "\r\"'")"
+	[[ -n "$dir" ]] || die "plugins_path isn't set in $PROD/config.yml (set it in Settings > System > Plugins path first)"
+	[[ "$dir" == [A-Za-z]:* ]] && dir="$(wslpath -u "$dir")"
+	[[ "$dir" == /* ]] || dir="$PROD/$dir"
+	info "plugins: $src -> $dir"
+	local opts=(-rt --itemize-changes --exclude __pycache__ --exclude '*.pyc')
+	rsync "${opts[@]}" --dry-run "$src/" "$dir/" | grep -v '^\.d' || true
+	[[ -n "$dry" ]] && return 0
+	mkdir -p "$dir"
+	rsync "${opts[@]}" "$src/" "$dir/" >/dev/null
+	info "copied. Reload plugins (Settings > Plugins) or run the reloadPlugins mutation"
+}
+
 usage() {
 	cat <<EOF
 Production stash: native Windows stash.exe in $PROD
@@ -357,6 +376,9 @@ Production stash: native Windows stash.exe in $PROD
                                 ship this checkout to production. UI-only changes are
                                 copied in without rebuilding stash.exe; anything else
                                 rebuilds it. Either way stash.exe restarts
+  scripts/prod plugins [--dry-run]
+                                copy this checkout's plugins/ into production's plugins_path
+                                (shows what it changes first; doesn't restart stash.exe)
   scripts/prod pull-data        replace the dev library with a copy of production's
   scripts/prod status           what production runs, and how far this checkout differs
   scripts/prod start|stop|logs
@@ -368,6 +390,7 @@ command=${1:-help}
 shift || true
 case "$command" in
 setup | ship | start | stop | status | logs | shortcuts | autostart) "cmd_$command" "$@" ;;
+plugins) cmd_plugins "$@" ;;
 pull-data) cmd_pull_data "$@" ;;
 help | -h | --help) usage ;;
 *) die "unknown command '$command' (run with no arguments for help)" ;;

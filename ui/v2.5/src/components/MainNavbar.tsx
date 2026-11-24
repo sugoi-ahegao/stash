@@ -40,6 +40,7 @@ import {
   faTimes,
   faUser,
   faVideo,
+  faRepeat, // fork
 } from "@fortawesome/free-solid-svg-icons";
 import { baseURL } from "src/core/createClient";
 import { PatchComponent } from "src/patch";
@@ -101,6 +102,11 @@ const messages = defineMessages({
     id: "statistics",
     defaultMessage: "Statistics",
   },
+  // fork: loop rating
+  loops: {
+    id: "loops",
+    defaultMessage: "Loops",
+  },
 });
 
 const allMenuItems: IMenuItem[] = [
@@ -110,6 +116,14 @@ const allMenuItems: IMenuItem[] = [
     href: "/landing",
     icon: faHouse,
     hotkey: "g d",
+  },
+  // fork: loop rating (src/components/LoopRating)
+  {
+    name: "loops",
+    message: messages.loops,
+    href: "/loops",
+    icon: faRepeat,
+    hotkey: "g o",
   },
   {
     name: "scenes",
@@ -216,8 +230,9 @@ export const MainNavbar: React.FC = () => {
       return item;
     });
 
-    return allMenuItems.filter((menuItem) =>
-      cfgMenuItems!.includes(menuItem.name)
+    return allMenuItems.filter(
+      (menuItem) =>
+        cfgMenuItems!.includes(menuItem.name) || menuItem.name === "loops" // fork: shown until the menu settings list it
     );
   }, [configuration]);
 
