@@ -14,6 +14,8 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 
 ## 2026-11-24
 
+- feat(loops): loop rating page, rating batches and the loop generator plugin `30ce889d8` ([details](docs/fork-changelog/2026-11-24-feature-loops.md))
+- feat(tooling): scripts/phone opens a checkout's dev UI on a phone on the Wi-Fi `78434543c`
 - tune(ui): phone layout: one scene per row, tidier list toolbar, / opens scenes `bd550ce9a` ([details](docs/fork-changelog/2026-11-24-feat-mobile-optimization.md))
 
 ## 2026-11-23
