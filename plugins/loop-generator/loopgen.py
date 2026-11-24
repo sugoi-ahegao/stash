@@ -233,7 +233,14 @@ def main():
                 continue
             with open(rj) as fh:
                 res = json.load(fh)
-            n = loopdetect.recut(tools, os.path.join(gen_dir, osh), res, clips_per_scene)
+            # The stored path is from wherever the scene was analysed (dev: /mnt/f/...);
+            # cut from the path this stash knows the file by.
+            res["path"] = sc["files"][0]["path"]
+            try:
+                n = loopdetect.recut(tools, os.path.join(gen_dir, osh), res, clips_per_scene)
+            except Exception as e:  # one unreadable scene must not end the run
+                log("warning", f"scene {sid}: recut failed, skipped: {e}")
+                continue
             if n:
                 tmp = rj + ".tmp"
                 with open(tmp, "w") as fh:
