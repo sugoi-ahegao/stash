@@ -55,6 +55,8 @@ query LoopRatingStats($session_id: String) {
       pairs_left
       scenes_waiting
       batches_waiting
+      scenes_ready
+      batch_size
       scenes_returning
     }
     session_picks

@@ -357,8 +357,9 @@ export const LoopRating: React.FC = () => {
         stats.batch.pairs_left === 0 &&
         stats.batch.scenes_waiting === 0 ? (
           <p>
-            Every clip in batch {stats.batch.number} has been shown enough times
-            and no new scenes are waiting. Generate more loops:
+            Every clip in batch {stats.batch.number} has been shown enough
+            times. Next batch: {stats.batch.scenes_ready} of{" "}
+            {stats.batch.batch_size} scenes ready. Generate more loops:
           </p>
         ) : (
           <Button onClick={() => setSessionId(newSession())}>

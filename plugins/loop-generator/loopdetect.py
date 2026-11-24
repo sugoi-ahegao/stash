@@ -548,12 +548,19 @@ def tuning():
                 GRAPHIC_AREA_DOMINANT=GRAPHIC_AREA_DOMINANT, NUDENET_CANDIDATES=NUDENET_CANDIDATES)
 
 
+# platform details, not detector settings: the same detector must get the same version on
+# Windows and Linux
+NOT_SETTINGS = {"NO_WINDOW"}
+
+
 def settings():
     """Every constant that shapes what the detector finds, for detector versioning. Module
     constants are collected automatically, so a new threshold changes the fingerprint
     without anyone remembering to list it."""
     out = {}
     for k, v in sorted(globals().items()):
+        if k in NOT_SETTINGS:
+            continue
         if k.isupper() and not k.startswith("_") and isinstance(v, (int, float, str, tuple, list)):
             out[k] = list(v) if isinstance(v, tuple) else v
     try:

@@ -188,7 +188,9 @@ def main():
     dv = stash.gql("mutation($i: LoopDetectorVersionInput!) { loopDetectorVersion(input: $i) { id is_new diff } }",
                    {"i": {"fingerprint": fp, "settings": settings, "code_version": code_version,
                           "code_hash": code_hash, "note": args.get("note")}})["loopDetectorVersion"]
-    detector = {"fingerprint": fp, "settings": settings, "code_version": code_version, "code_hash": code_hash}
+    # runtime details are recorded with each result but are not part of the fingerprint
+    detector = {"fingerprint": fp, "settings": settings, "code_version": code_version, "code_hash": code_hash,
+                "runtime": {"platform": sys.platform, "ffmpeg": tools.ffmpeg, "decode_gpu": tools.gpu_decode}}
     log("info", f"detector version {dv['id']} ({code_version}), " + ("NEW" if dv["is_new"] else "unchanged"))
     for line in dv.get("diff") or []:
         log("info", f"  changed: {line}")

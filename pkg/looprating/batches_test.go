@@ -105,3 +105,26 @@ func TestRecutDueNeedsLoopPointsNotClips(t *testing.T) {
 		t.Fatalf("RecutDue = %v", got)
 	}
 }
+
+func TestPlanBatchesOpenOnlyWhenFull(t *testing.T) {
+	cands := append(clipCands(1, 3, 1), clipCands(2, 3, 10)...)
+	// the active batch is used up (0 pairs) but only one new scene is ready of 4: wait
+	used := batchOf([]int{1}, cands)
+	var comps []LoopComparison
+	for i := 0; i < 8; i++ {
+		comps = append(comps, LoopComparison{SceneID: 1, LoopAID: 1 + i%2, LoopBID: 3})
+	}
+	p := PlanBatches([]Batch{used}, cands, comps, Settings{BatchSize: 4})
+	if p.Open != nil || p.State.PairsLeft != 0 || p.State.ScenesReady != 1 || p.State.BatchSize != 4 {
+		t.Fatalf("a partial batch must not open: %+v", p)
+	}
+	// and the very first batch waits for a full set too
+	p = PlanBatches(nil, cands, nil, Settings{BatchSize: 4})
+	if p.Open != nil || p.State.ScenesReady != 2 {
+		t.Fatalf("first batch must wait until full: %+v", p)
+	}
+	p = PlanBatches(nil, cands, nil, Settings{BatchSize: 2})
+	if p.Open == nil || len(p.Open.Scenes) != 2 {
+		t.Fatalf("first batch should open when full: %+v", p)
+	}
+}

@@ -295,7 +295,7 @@ func (r *queryResolver) LoopRatingStats(ctx context.Context, sessionID *string) 
 		ret.Batch = &LoopBatchInfo{
 			Number: plan.State.Number, ScenesInBatch: plan.State.ScenesInBatch,
 			PairsLeft: plan.State.PairsLeft, ScenesWaiting: plan.State.ScenesWaiting,
-			BatchesWaiting: plan.State.BatchesWaiting, ScenesReturning: plan.State.Returning,
+			BatchesWaiting: plan.State.BatchesWaiting, ScenesReady: plan.State.ScenesReady, BatchSize: plan.State.BatchSize, ScenesReturning: plan.State.Returning,
 		}
 		return nil
 	}(); err != nil {

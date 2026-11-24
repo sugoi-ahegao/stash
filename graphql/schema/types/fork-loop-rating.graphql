@@ -49,6 +49,9 @@ type LoopBatchInfo {
   pairs_left: Int!
   "new generated scenes waiting for a batch"
   scenes_waiting: Int!
+  "scenes (new and returning) ready for the next batch, which opens when batch_size are"
+  scenes_ready: Int!
+  batch_size: Int!
   "full batches of those"
   batches_waiting: Int!
   "scenes in the active batch that are coming back from an earlier batch"

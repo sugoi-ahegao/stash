@@ -42,7 +42,7 @@ Tables:
   visible time only), flips, the repeat flag, session id, device and time.
 - `detector_versions` (schema 3): every change to the detector's code or settings is a
   row (fingerprint, settings, code version, diff against the previous). Every candidate
-  carries `detector_version_id`. Stored only; the model doesn't use it yet.
+  carries `detector_version_id`. Stored only; the model doesn't use it yet. The fingerprint covers code and detector settings only. Platform details (subprocess flags, ffmpeg path, decode mode) are left out, so the same detector is one version on Windows and Linux; they go under `detector.runtime` in each result.
 - `loop_batches`, `loop_batch_scenes` (with `is_return`), `loop_batch_clips` (schemas 4
   and 5): see "Batches" below.
 - `loop_notes`: optional notes on a pick, each aimed at loop A, loop B or the pair.
@@ -82,8 +82,11 @@ Rating from a pool that only grows invites novelty bias (the newest clips feel b
 overexposure (the same clips again and again). So pairs come only from the **active
 batch**: by default 8 scenes, each with the ~6 clips that were cut for it. A clip
 **retires** after it has been shown 4 times (counted from `loop_comparisons`, both sides
-of every pair). When fewer than 5 same-scene pairs remain, the next batch opens, all at
-once, with the next generated scenes nobody has rated. Scenes generated meanwhile wait in
+of every pair). When fewer than 5 same-scene pairs remain **and a full batch of scenes
+is ready** (new scenes nobody has rated, plus returns), the next batch opens, all at once.
+It never opens partly full, the first batch included: a version that opened a batch as soon
+as one was used up gave each newly generated scene a batch of its own. While a batch fills,
+the page says "Next batch: X of 8 scenes ready". Scenes generated meanwhile wait in
 a queue and never trickle into a running batch; a long generator run can fill several
 waiting batches. Each batch stores its clip pool (`loop_batch_clips`), so clips cut later
 don't join a batch that is already open.

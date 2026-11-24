@@ -71,9 +71,20 @@ export const LoopGenerator: React.FC<{ onGenerated?: () => void }> = ({
     }${status.scenes_left !== undefined ? `, ${status.scenes_left} left` : ""}`;
   }
 
+  const nudenet = status?.gpu?.nudenet;
+  const gpuNote =
+    nudenet === "gpu"
+      ? "NudeNet on GPU"
+      : nudenet === "cpu"
+        ? "NudeNet on CPU"
+        : null;
+
   return (
     <div className="loop-generator">
-      <span className="loop-generator-line">{line}</span>
+      <span className="loop-generator-line">
+        {line}
+        {gpuNote ? ` · ${gpuNote}` : ""}
+      </span>
       {running ? (
         <Button
           size="sm"

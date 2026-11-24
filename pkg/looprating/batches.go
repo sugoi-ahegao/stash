@@ -62,6 +62,8 @@ type BatchState struct {
 	ScenesWaiting  int // new scenes with clips, in no batch, no picks yet
 	BatchesWaiting int // full batches of those
 	Returning      int // scenes in the active batch that are returns
+	ScenesReady    int // new scenes plus returns ready for the next batch
+	BatchSize      int
 	OpenedNewBatch bool
 }
 
@@ -222,8 +224,9 @@ func PlanBatches(batches []Batch, cands []LoopCandidate, comps []LoopComparison,
 		nNew = set.BatchSize - nRet
 	}
 	full := nNew+nRet >= set.BatchSize
-	open := (len(batches) == 0 && nNew > 0) ||
-		(nNew+nRet > 0 && pairs < LowPairs && (full || pairs == 0))
+	// a batch opens only when it is full, the first one included: scenes that are ready
+	// wait until a whole batch of them is
+	open := full && (len(batches) == 0 || pairs < LowPairs)
 	if open {
 		nb := &NewBatch{}
 		for _, s := range waiting[:nNew] {
@@ -246,6 +249,7 @@ func PlanBatches(batches []Batch, cands []LoopCandidate, comps []LoopComparison,
 		el, pairs = eligible(active)
 		plan.Eligible = el
 		waiting = waiting[nNew:]
+		nRet = 0
 		number++
 		plan.State.OpenedNewBatch = true
 	}
@@ -255,6 +259,8 @@ func PlanBatches(batches []Batch, cands []LoopCandidate, comps []LoopComparison,
 	plan.State.PairsLeft = pairs
 	plan.State.ScenesWaiting = len(waiting)
 	plan.State.BatchesWaiting = len(waiting) / set.BatchSize
+	plan.State.ScenesReady = len(waiting) + nRet
+	plan.State.BatchSize = set.BatchSize
 	return plan
 }
 
