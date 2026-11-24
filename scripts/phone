@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Open a checkout's dev UI on a phone on the home Wi-Fi.
+#
+# The UI (Vite) and backend run inside WSL, which the LAN can't reach. This asks
+# Windows to forward the checkout's UI and server ports to WSL (netsh portproxy) and
+# lets them through the firewall (Private networks only), then prints the URL to
+# open on the phone. Both ports are needed: the UI talks to the backend's port.
+#
+# WSL's address changes when it restarts, so run `on` again after a reboot or
+# `wsl --shutdown`. Each `on`/`off` shows one Windows admin (UAC) prompt.
+#
+# Usage:
+#   scripts/phone [on] [path]   forward this checkout (or the one at path)
+#   scripts/phone off [path]    stop forwarding it and remove its firewall rule
+#   scripts/phone ls            what Windows forwards now
+
+set -euo pipefail
+
+UI_ENV=ui/v2.5/.env.development.local
+
+die() { echo "phone: $*" >&2; exit 1; }
+
+command -v powershell.exe >/dev/null || die "needs WSL with powershell.exe on the PATH"
+
+# ps SCRIPT: run PowerShell as admin (one UAC prompt), waiting for it to finish
+ps_admin() {
+	local enc
+	enc="$(printf '%s' "$1" | iconv -t UTF-16LE | base64 -w0)"
+	powershell.exe -NoProfile -Command \
+		"Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','$enc'"
+}
+
+ports_of() {
+	local dir=$1 server ui
+	server="$(sed -n 's/^port: *//p' "$dir/.local/config.yml" 2>/dev/null | tail -n1)"
+	ui="$(sed -n 's/^STASH_UI_PORT=//p' "$dir/$UI_ENV" 2>/dev/null | tail -n1)"
+	[[ -n "$server" && -n "$ui" ]] || die "$dir has no dev ports (.local/config.yml port, $UI_ENV STASH_UI_PORT)"
+	echo "$ui $server"
+}
+
+cmd=on
+case "${1:-}" in on | off | ls) cmd=$1; shift ;; esac
+
+if [[ $cmd == ls ]]; then
+	powershell.exe -NoProfile -Command "netsh interface portproxy show v4tov4" | tr -d '\r'
+	exit 0
+fi
+
+dir="$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null)" || die "${1:-.} is not in a checkout"
+read -r ui server < <(ports_of "$dir")
+rule="stash phone $ui-$server"
+
+if [[ $cmd == off ]]; then
+	ps_admin "
+		netsh interface portproxy delete v4tov4 listenport=$ui listenaddress=0.0.0.0
+		netsh interface portproxy delete v4tov4 listenport=$server listenaddress=0.0.0.0
+		Remove-NetFirewallRule -DisplayName '$rule' -ErrorAction SilentlyContinue"
+	echo "stopped forwarding :$ui and :$server"
+	exit 0
+fi
+
+wsl_ip="$(hostname -I | awk '{print $1}')"
+[[ -n "$wsl_ip" ]] || die "can't find WSL's IP address"
+
+ps_admin "
+	foreach (\$p in $ui, $server) {
+		netsh interface portproxy delete v4tov4 listenport=\$p listenaddress=0.0.0.0 | Out-Null
+		netsh interface portproxy add v4tov4 listenport=\$p listenaddress=0.0.0.0 connectport=\$p connectaddress=$wsl_ip
+	}
+	if (-not (Get-NetFirewallRule -DisplayName '$rule' -ErrorAction SilentlyContinue)) {
+		New-NetFirewallRule -DisplayName '$rule' -Direction Inbound -Action Allow -Protocol TCP -LocalPort $ui,$server -Profile Private | Out-Null
+	}"
+
+# check it took: the admin window can be dismissed
+powershell.exe -NoProfile -Command "netsh interface portproxy show v4tov4" | tr -d '\r' |
+	grep -qE "^0\.0\.0\.0 +$ui +$wsl_ip +$ui" || die "forwarding wasn't set up (was the admin prompt declined?)"
+
+lan="$(powershell.exe -NoProfile -Command \
+	"(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { \$_.InterfaceAlias -notlike 'vEthernet*' -and \$_.IPAddress -match '^(192\.168|10)\.' }).IPAddress" |
+	tr -d '\r')"
+
+echo "forwarding :$ui (UI) and :$server (server) to WSL at $wsl_ip"
+[[ -n "$(ss -ltnH "sport = :$ui" 2>/dev/null)" ]] || echo "note: nothing listens on :$ui yet; start it with scripts/dev ui (or scripts/tmux-dev up)"
+echo "open on the phone:"
+for ip in $lan; do echo "  http://$ip:$ui"; done

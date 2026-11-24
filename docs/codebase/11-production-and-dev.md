@@ -294,6 +294,24 @@ ships whichever checkout it's run from (`git rev-parse --show-toplevel`), so the
 checkout's copy works even if the branch doesn't have the script. Mind the migration rule
 above.
 
+### On a phone
+
+For phone-layout work, open a worktree's dev UI on a phone on the home Wi-Fi.
+Vite and the backend run inside WSL, which the LAN can't reach, so Windows has to forward
+the checkout's two ports to WSL and let them through its firewall:
+
+```bash
+scripts/phone            # forward this checkout's UI and server ports; prints http://<pc>:<ui port>
+scripts/phone off        # stop forwarding them, remove the firewall rule
+scripts/phone ls         # what Windows forwards now
+```
+
+Each `on`/`off` shows one Windows admin (UAC) prompt: it runs `netsh interface portproxy`
+and adds a firewall rule named `stash phone <ui>-<server>` (Private networks only). Both
+ports are needed because the UI calls the backend on its own port. WSL's address changes
+when it restarts, so run `scripts/phone` again after a reboot or `wsl --shutdown`. Vite
+already listens on every interface (`scripts/dev ui` passes `--host`).
+
 ## Squashing
 
 Work on a branch (a worktree makes that cheap), then fold it into the main branch as one
