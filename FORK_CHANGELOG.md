@@ -14,6 +14,8 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 
 ## 2026-11-24
 
+- feat(tooling): pull-data and worktrees carry loops.sqlite and the loop clips `5921c3070`
+- feat(tooling): guard-prod lets reads of production through, blocks writes, and asks in plain words `05d52cdc3`
 - feat(loops): loop rating page, rating batches and the loop generator plugin `30ce889d8` ([details](docs/fork-changelog/2026-11-24-feature-loops.md))
 - feat(tooling): scripts/phone opens a checkout's dev UI on a phone on the Wi-Fi `78434543c`
 - fix(loops): recut from this stash's file path and skip a scene that fails instead of ending the run `8a96183a1`
