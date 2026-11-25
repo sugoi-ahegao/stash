@@ -105,6 +105,8 @@ export interface ISettings {
   defaultDestination: string;
   // generated for the videos of each imported torrent; the server fills it on GET
   generate?: IGenerate;
+  // run Stash's Identify on each import's new scenes; the server fills it on GET
+  identify?: boolean;
 }
 
 export interface IGenerate {

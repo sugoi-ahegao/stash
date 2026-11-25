@@ -105,6 +105,18 @@ re-runs an unchanged file's handlers when an enabled output is missing, so previ
 there would generate previews for the whole library. A server restart leaves unfinished
 copies `paused`.
 
+With `identify` on, an **Identify** job ("Falcon: identifying …" in the job queue) is
+queued right after the scan. Stash runs one job at a time, so it starts when the scan
+is done; it then finds the scenes under the copy's final path (a folder, or the single
+file) and identifies only those, by scene ID. No scenes found means nothing runs (an
+Identify with no scope would cover the whole library). Its options are the Identify
+dialog's saved defaults (`defaults.identify_task`); with none saved, every configured
+stash-box is a source, with the dialog's default options (title overwritten; studio,
+performers and tags merged and created; cover set; not organized; multiple matches and
+single-name performers skipped). No defaults and no stash-box: skipped, with a log
+line. To save defaults without identifying anything: Tasks › Identify, pick sources
+and options, **Set as default**, then close the dialog.
+
 ### `PUT /falcon/api/torrents/{hash}/plan`
 `{"destination": "E", "name": "optional, for the page until qBittorrent lists it"}` →
 `{"plan": Plan | null, "copy": Copy | null}`. Plans a copy for when the torrent finishes;
@@ -192,9 +204,11 @@ Forgets a copy that isn't running (the files stay). → `204`
       "crossVolume": false } ],  // read-only: staging and final are on different drives
   "defaultDestination": "E drive", // planned for every torrent unless one is picked; ""
                                // for none. A name no destination has is saved as ""
-  "generate": {"covers": true, "phashes": true, "previews": true, "sprites": true} }
+  "generate": {"covers": true, "phashes": true, "previews": true, "sprites": true},
                                // what the scan makes for imported videos; all true until
                                // saved; a PUT without it keeps the stored one
+  "identify": true }           // Identify the import's new scenes after the scan; true
+                               // until saved; a PUT without it keeps the stored one
 ```
 `final` may contain `<date>`: the day (YYYY-MM-DD, this PC's time) the torrent was added to
 qBittorrent (`added_on`). It's filled in when a copy is first aimed at the destination, so

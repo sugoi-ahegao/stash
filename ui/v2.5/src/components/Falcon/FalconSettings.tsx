@@ -445,6 +445,21 @@ export const FalconSettings: React.FC<IProps> = ({ settings, onSaved }) => {
         ))}
       </Form.Group>
 
+      <Form.Group className="falcon-identify">
+        <Form.Check
+          id="falcon-identify"
+          label="Identify new videos (StashDB)"
+          checked={draft.identify ?? true}
+          onChange={(e) => set("identify", e.target.checked)}
+        />
+        <Form.Text className="text-muted">
+          After each import&apos;s scan, Stash&apos;s Identify runs on just the
+          scenes it made, with the Identify dialog&apos;s saved defaults (Tasks
+          › Identify › Set as default, no need to run it), else every stash-box
+          with the dialog&apos;s default options.
+        </Form.Text>
+      </Form.Group>
+
       <h5>Destinations</h5>
       <p className="text-muted">
         Copies go to the staging folder, then move to the final folder, which

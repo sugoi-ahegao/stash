@@ -231,17 +231,19 @@ func (f *fakeQbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // fakeStash runs jobs right away on a goroutine.
 type fakeStash struct {
-	mu        sync.Mutex
-	scanned   []string
-	generated []Generate
-	libs      []string
+	mu         sync.Mutex
+	scanned    []string
+	generated  []Generate
+	identified []bool
+	libs       []string
 }
 
-func (f *fakeStash) Scan(_ context.Context, paths []string, gen Generate) error {
+func (f *fakeStash) Scan(_ context.Context, paths []string, gen Generate, identify bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.scanned = append(f.scanned, paths...)
 	f.generated = append(f.generated, gen)
+	f.identified = append(f.identified, identify)
 	return nil
 }
 
@@ -1686,5 +1688,37 @@ func TestSpeedLimitCapsAllCopiesTogether(t *testing.T) {
 	saved, _ := env.service.SaveSettings(ctx, settings)
 	if saved.CopySpeedLimit != 0 {
 		t.Errorf("negative limit saved as %v", saved.CopySpeedLimit)
+	}
+}
+
+func TestIdentifyDefaultsOnAndReachesTheScan(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	settings, _ := env.service.SettingsView(ctx)
+	if settings.Identify == nil || !*settings.Identify {
+		t.Fatalf("never-set identify: %v", settings.Identify)
+	}
+	env.finished(t, "i1", "id1.mp4", map[string][]byte{"id1.mp4": []byte("one")})
+	env.call(t, "POST", "/torrents/i1/copy", map[string]string{"destination": "E drive"}, nil)
+	env.service.waitIdle()
+
+	off := false
+	settings.Identify = &off
+	if _, err := env.service.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	settings.Identify = nil // a PUT without it keeps it off
+	saved, _ := env.service.SaveSettings(ctx, settings)
+	if saved.Identify == nil || *saved.Identify {
+		t.Fatalf("identify after a PUT without it: %v", saved.Identify)
+	}
+	env.finished(t, "i2", "id2.mp4", map[string][]byte{"id2.mp4": []byte("two")})
+	env.call(t, "POST", "/torrents/i2/copy", map[string]string{"destination": "E drive"}, nil)
+	env.service.waitIdle()
+
+	env.stash.mu.Lock()
+	defer env.stash.mu.Unlock()
+	if len(env.stash.identified) != 2 || !env.stash.identified[0] || env.stash.identified[1] {
+		t.Fatalf("identify per scan: %v", env.stash.identified)
 	}
 }

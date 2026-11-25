@@ -69,7 +69,14 @@ type Settings struct {
 	// Generate is filled on GET; nil (never saved) means allGenerate, and a PUT
 	// without it keeps the stored one.
 	Generate *Generate `json:"generate"`
+
+	// Identify runs Stash's Identify on the scenes each import's scan made; nil
+	// (never saved) means on, and a PUT without it keeps the stored one.
+	Identify *bool `json:"identify"`
 }
+
+// identify is whether imports are identified: the setting, or on if unset.
+func (s Settings) identify() bool { return s.Identify == nil || *s.Identify }
 
 // generate is what the scan generates: the setting, or everything if unset.
 func (s Settings) generate() Generate {
@@ -114,6 +121,8 @@ func (s Settings) view(inLibrary func(string) bool) Settings {
 	s.SSHPassword = ""
 	generate := s.generate()
 	s.Generate = &generate
+	identify := s.identify()
+	s.Identify = &identify
 	dests := make([]Destination, len(s.Destinations))
 	for i, d := range s.Destinations {
 		d.InLibrary = inLibrary(d.fixedFinal())
@@ -136,6 +145,9 @@ func (s Settings) merge(in Settings) (Settings, error) {
 	}
 	if in.Generate == nil {
 		out.Generate = s.Generate
+	}
+	if in.Identify == nil {
+		out.Identify = s.Identify
 	}
 	out.SSHHostKey = s.SSHHostKey
 	if in.ResetHostKey || in.SSHHost != s.SSHHost || in.SSHPort != s.SSHPort {

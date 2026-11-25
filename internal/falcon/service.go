@@ -26,8 +26,9 @@ type Stash interface {
 	// FFmpegPaths are Stash's own ffmpeg and ffprobe; "" when it has none.
 	FFmpegPaths() (ffmpeg, ffprobe string)
 	// Scan starts a Stash scan of just these paths, generating what gen says
-	// for the videos in them.
-	Scan(ctx context.Context, paths []string, gen Generate) error
+	// for the videos in them, then, with identify, Stash's Identify of just the
+	// scenes that scan made.
+	Scan(ctx context.Context, paths []string, gen Generate, identify bool) error
 	// LibraryPaths are Stash's library folders.
 	LibraryPaths() []string
 }
@@ -699,11 +700,11 @@ func (s *Service) finish(ctx context.Context, c *Copy) error {
 	}
 	logger.Infof("falcon: copied %q to %s", c.Name, c.FinalPath)
 
-	gen := allGenerate
+	gen, identify := allGenerate, true
 	if settings, err := s.settings(ctx); err == nil {
-		gen = settings.generate()
+		gen, identify = settings.generate(), settings.identify()
 	}
-	if err := s.stash.Scan(ctx, []string{c.FinalPath}, gen); err != nil {
+	if err := s.stash.Scan(ctx, []string{c.FinalPath}, gen, identify); err != nil {
 		c.Error = "copied, but the scan didn't start: " + err.Error()
 		_ = s.store.PutCopy(ctx, c)
 	}

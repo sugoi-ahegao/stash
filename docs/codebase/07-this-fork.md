@@ -1032,7 +1032,12 @@ This section is the map.
   its options are the Tasks page's (`falconScanOptions`: UI config `taskDefaults.scan`,
   else `defaults.scan_task`). Not the Tasks page's four: Stash's scanner re-runs an
   unchanged file's handlers when an enabled output is missing (`pkg/file/scan.go`,
-  `isHandlerRequired`), so previews on there means previews for the whole library. `internal/api/server.go` mounts
+  `isHandlerRequired`), so previews on there means previews for the whole library.
+  With `identify` on (the default), `internal/manager/falcon_identify.go` queues an
+  Identify job after the scan (the job queue is serial, so it runs after it) that looks
+  up the scene IDs under the final path and runs `IdentifyJob` on only those; none
+  found means no Identify, since an unscoped one covers the whole library. Options: the
+  saved Identify defaults, else every stash-box with the dialog's default options. `internal/api/server.go` mounts
   `/falcon/api` behind Stash's login, which leaves `/falcon` to the UI.
 - **UI** (`ui/v2.5/src/components/Falcon/`): the page, its settings and a fetch client
   (`api.ts`). No GraphQL.

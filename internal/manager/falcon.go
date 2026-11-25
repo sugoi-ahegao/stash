@@ -85,12 +85,18 @@ func (b falconBridge) FFmpegPaths() (string, string) {
 // generate them across the whole library on the next scan. Everything else
 // (image thumbnails and phashes, clip previews, rescan, ...) is the Tasks
 // page's scan options.
-func (b falconBridge) Scan(ctx context.Context, paths []string, gen falcon.Generate) error {
+func (b falconBridge) Scan(ctx context.Context, paths []string, gen falcon.Generate, identify bool) error {
 	cfg := config.GetInstance()
 	input := ScanMetadataInput{Paths: paths}
 	input.ScanMetadataOptions = falconScanOptions(cfg.GetUIConfiguration(), cfg.GetDefaultScanSettings(), gen)
-	_, err := b.manager.Scan(ctx, input)
-	return err
+	if _, err := b.manager.Scan(ctx, input); err != nil {
+		return err
+	}
+	// queued after the scan, so it runs once the scan is done (falcon_identify.go)
+	if identify {
+		b.queueFalconIdentify(ctx, paths)
+	}
+	return nil
 }
 
 // falconScanOptions are the Tasks page's scan options (the UI config's
