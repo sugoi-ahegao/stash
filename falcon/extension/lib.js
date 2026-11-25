@@ -43,6 +43,21 @@ function urlPathEndsWithTorrent(url) {
   }
 }
 
+// How far before the session's start a download may have started and still
+// count: the first event can wake the worker a moment after the download began.
+export const SESSION_GRACE_MS = 5000;
+
+// Whether a download started during this browser session of the extension
+// (sessionStart: ms, set when the browser or the extension started). Downloads
+// from before (history re-reported, a download resumed after a restart or a
+// restored session, one running while the extension was reloaded) are never
+// sent: only torrents the extension saw start.
+export function startedThisSession(item, sessionStart) {
+  const started = Date.parse(item?.startTime ?? "");
+  if (!Number.isFinite(started) || !Number.isFinite(sessionStart)) return false;
+  return started >= sessionStart - SESSION_GRACE_MS;
+}
+
 // Takes a chrome.downloads DownloadItem (or the fields of one). At onCreated
 // the filename is often still empty, so the mime and URL count as much as it.
 export function isTorrentDownload(item) {

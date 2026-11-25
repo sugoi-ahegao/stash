@@ -7,6 +7,11 @@
 //            site's cookies and sent as base64.
 //   "file":  left to finish (blob:/data: URLs, or a fetch that failed), then
 //            read from disk through file://, sent, and deleted.
+//
+// Only downloads that started in this session count (startedThisSession):
+// session storage is cleared when the browser restarts and when the extension is
+// reloaded, so a download from before either is left alone, however Edge
+// reports it (resumed, restored, or re-sent from its history).
 import {
   isBlobOrData,
   isTorrentDownload,
@@ -16,6 +21,7 @@ import {
   planStatus,
   pathToFileUrl,
   pickFilename,
+  startedThisSession,
   toastFor,
   toBase64,
 } from "./lib.js";
@@ -23,6 +29,35 @@ import { addTorrent, getSettings, planCopy } from "./stash.js";
 
 const FILE_ACCESS_OFF =
   'Turn on "Allow access to file URLs" for Falcon in edge://extensions to send downloads it can\'t fetch itself.';
+
+// ---- this session's start ---------------------------------------------------
+
+const SESSION_KEY = "sessionStart";
+let sessionStartMs;
+
+// The time this session started: set once per browser session or extension
+// load, at onStartup/onInstalled, or by the first event if that comes first.
+async function sessionStart() {
+  if (sessionStartMs !== undefined) return sessionStartMs;
+  const stored = (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY];
+  if (Number.isFinite(stored)) {
+    sessionStartMs = stored;
+  } else {
+    sessionStartMs = Date.now();
+    await chrome.storage.session.set({ [SESSION_KEY]: sessionStartMs });
+  }
+  return sessionStartMs;
+}
+
+const markSession = () => sessionStart().catch((error) => console.error("falcon: session start", error));
+chrome.runtime.onStartup.addListener(markSession);
+chrome.runtime.onInstalled.addListener(markSession);
+
+async function isFresh(item) {
+  if (startedThisSession(item, await sessionStart())) return true;
+  console.info("falcon: ignoring a download from before this session", item?.id, item?.filename || item?.url);
+  return false;
+}
 
 // ---- per-download route, kept in memory and in session storage -----------
 // Memory makes the check-and-set synchronous, so two events for one download
@@ -226,6 +261,7 @@ async function sendFile(item) {
 
 async function consider(item) {
   if (!item) return;
+  if (!(await isFresh(item))) return;
   // Our re-download after a failed fetch (both sets live in memory only, as
   // long as this worker; the original download is already in `routes`).
   if (passthroughUrls.has(item.url) && !routes.has(item.id)) {
@@ -272,9 +308,10 @@ chrome.downloads.onChanged.addListener((delta) => {
       const [item] = await chrome.downloads.search({ id: delta.id });
       if (!item) return;
       if (route === "file") await sendFile(item);
-      // Last resort: a torrent nothing caught earlier (e.g. the worker missed
-      // its start). The file is on disk, so send that.
-      else if (isTorrentDownload(item) && (await claim(item.id, "file"))) await sendFile(item);
+      // Last resort: a torrent of this session nothing caught earlier (e.g. the
+      // worker missed its start). The file is on disk, so send that.
+      else if (isTorrentDownload(item) && (await isFresh(item)) && (await claim(item.id, "file")))
+        await sendFile(item);
     } else if (delta.filename?.current && !route) {
       const [item] = await chrome.downloads.search({ id: delta.id });
       await consider(item);

@@ -2,6 +2,7 @@ package falcon
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -56,6 +57,9 @@ type Settings struct {
 	VideoCheck string `json:"videoCheck"`
 	// CopyParallel is how many copies run at once; the rest queue.
 	CopyParallel int `json:"copyParallel"`
+	// CopySpeedLimit caps the total SFTP copy speed from the Pi, in MB/s
+	// (1024-based), across all copies at once; 0 is unlimited.
+	CopySpeedLimit float64 `json:"copySpeedLimit"`
 
 	Destinations []Destination `json:"destinations"`
 	// DefaultDestination names the destination every torrent that hasn't
@@ -150,6 +154,9 @@ func (s Settings) merge(in Settings) (Settings, error) {
 		out.CopyParallel = DefaultSettings().CopyParallel
 	}
 	out.CopyParallel = min(max(out.CopyParallel, 1), 6)
+	if out.CopySpeedLimit < 0 || math.IsNaN(out.CopySpeedLimit) || math.IsInf(out.CopySpeedLimit, 0) {
+		out.CopySpeedLimit = 0
+	}
 	switch out.VideoCheck {
 	case VideoCheckOff, VideoCheckQuick, VideoCheckFull:
 	case "":

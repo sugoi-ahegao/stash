@@ -134,6 +134,28 @@ failure, or a decode ending short of the duration → `check_failed`, left in st
 Pausing during either step pauses the copy; resuming re-runs what wasn't finished (a
 resume that copied nothing keeps an earlier verify).
 
+The copy's `videoCheck` says how the check went: `"3 videos ok"`, `"1 of 3 videos ok"`,
+`"skipped: no videos"` or `"off"` (`""` before it ran). The page shows it on a done copy.
+
+### What a torrent can hold
+The whole torrent is copied, whatever is in it: a single file, or a folder with any
+number of videos in nested folders, pictures, `.nfo`s, subtitles, empty files. Every
+file is verified; every video (by extension, `videoExts` in `videocheck.go`) is checked;
+the tree moves into the final folder as it was. A torrent with no video (a picture set)
+copies, verifies and moves, and its video check is `skipped: no videos`. Stash's scan
+then imports what its libraries take: videos as scenes, pictures as images (neither
+library excludes images). Loose pictures don't become a gallery unless Stash's "create
+galleries from folders" is on or the folder has a `.forcegallery` file; a zip becomes a
+gallery either way.
+
+### The copy speed limit
+`copySpeedLimit` caps what all running copies take from the Pi together (one shared
+token bucket, `throttle.go`), so `copyParallel` copies share it rather than each getting
+it. It limits the SFTP transfer only: the verify's `sha256sum` still reads each file on
+the Pi once, at disk speed. `copyParallel: 1` helps the Pi too: one transfer means one
+SSH session and one file read at a time, so its disk seeks less, and the verify of one
+copy doesn't overlap another's transfer.
+
 ### `GET /falcon/api/torrents/{hash}/report`
 What was recorded about a copy's files:
 `{"files": [{"file": "Show/ep1.mkv", "size": 1, "sha256": "…"}],
@@ -157,6 +179,7 @@ Forgets a copy that isn't running (the files stay). → `204`
   "startStopped": false, "pollSeconds": 30,
   "videoCheck": "full",        // "off" | "quick" (keyframes only) | "full"
   "copyParallel": 2,           // copies run at once, 1–6
+  "copySpeedLimit": 0,         // MB/s (1024-based) for all copies together; 0 = unlimited
   "sshHost": "raspberrypi", "sshPort": 22, "sshUser": "pranav",
   "sshPassword": "", "sshPasswordSet": false,   // same write-only rule
   "sshKeyPath": "",            // private key file on this PC; used if set

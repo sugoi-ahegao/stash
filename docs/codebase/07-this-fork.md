@@ -1046,6 +1046,11 @@ This section is the map.
   every torrent that hasn't finished and has no plan (never for ones already finished,
   so setting it doesn't copy the backlog). Default plans (`source: "default"`) follow the
   setting; "No copy" with a default set leaves a `none` plan so it doesn't come back.
+- **Any torrent, whole.** Every file is copied and verified (nested folders, pictures,
+  empty files); every video is checked; a torrent with no video skips the check
+  (`videoCheck: "skipped: no videos"` on the copy) and still moves and scans.
+- **Copy speed limit** (`copySpeedLimit`, MB/s): one limiter on the Service shared by all
+  running copies (`throttle.go`), applied in the SFTP copy's writer through its context.
 - **A check that fails stays in staging.** A hash mismatch deletes that file so a retry
   copies it again; a video that doesn't decode waits for Move anyway or Delete staged
   copy.

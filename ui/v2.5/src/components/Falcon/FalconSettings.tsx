@@ -325,6 +325,31 @@ export const FalconSettings: React.FC<IProps> = ({ settings, onSaved }) => {
           </Form.Group>
         </Col>
       </Row>
+      <Row>
+        <Col md={6}>
+          <Form.Group>
+            <Form.Label>Copy speed limit (MB/s)</Form.Label>
+            <Form.Control
+              className="text-input"
+              type="number"
+              min={0}
+              step={0.5}
+              value={draft.copySpeedLimit || ""}
+              placeholder="unlimited"
+              onChange={(e) =>
+                set(
+                  "copySpeedLimit",
+                  Math.max(0, Number(e.currentTarget.value) || 0)
+                )
+              }
+            />
+            <Form.Text className="text-muted">
+              The most all copies together take from the Pi. Empty or 0 is
+              unlimited. Fewer copies at once also eases the Pi&apos;s disk.
+            </Form.Text>
+          </Form.Group>
+        </Col>
+      </Row>
 
       <h5>SSH to the Pi</h5>
       <Row>

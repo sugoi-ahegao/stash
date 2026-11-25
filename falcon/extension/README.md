@@ -25,15 +25,25 @@ goes to the OS as before.
   If that fetch fails or returns something that isn't a torrent (a login page), or the
   download is a `blob:`/`data:` URL, the download is left to finish instead; the file
   is then read from disk, sent, and deleted (it's kept if Stash says no).
+- **Only downloads that start while it runs.** A `.torrent` download that began before
+  the browser or the extension last started is never sent: not when Edge resumes it
+  after a restart, restores it with a session, re-reports it from its download history,
+  or when it was running while the extension was reloaded (`startedThisSession` in
+  `lib.js`; the session start lives in session storage, which Edge clears on both).
+  Such a download just finishes as a normal file. This guards against a pile of old
+  torrents being re-added to the Pi at once, which happened on 2026-11-24 (105 in five
+  seconds; the trigger in Edge wasn't pinned down).
 - A toast in the page after each send, bottom right: **Added to Pi: name** with the
   save path (gone after 5 s), or **Falcon: not added** with the error (20 s, or click
   it away). No Windows notifications. The toolbar badge also shows a green ✓ or a
   red ! for a few seconds, which is all you get on pages that can't show a toast
   (edge:// pages, the PDF viewer).
 - When Falcon's settings have destinations, the **Added to Pi** toast also offers them:
-  **No copy** (the default) or a destination such as **E**. A pick plans the copy, and
-  Stash starts it by itself when the torrent finishes (at once if it already has). The
-  toast then stays until you close it (×), so you can change your mind.
+  **No copy** or a destination such as **E**. A pick plans the copy, and Stash starts it
+  by itself when the torrent finishes (at once if it already has). With no default
+  destination, **No copy** is chosen at first and the toast stays until you close it
+  (×). With one, the default is already chosen (and planned), so the toast goes after
+  15 s unless you click a destination.
 
 ## Popup
 

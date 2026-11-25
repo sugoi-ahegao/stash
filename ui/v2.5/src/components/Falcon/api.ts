@@ -22,6 +22,8 @@ export interface ICopy {
   bytesTotal: number;
   error: string;
   verified?: boolean; // every file's size and SHA-256 matched the Pi's
+  // the video check's outcome: "3 videos ok", "skipped: no videos", "off"; "" before it
+  videoCheck?: string;
   phaseProgress?: number; // 0..1 of verifying or checking, while it runs
   active: boolean; // running now on Falcon's runner (copying, verifying or checking)
   position: number; // place in Falcon's queue while queued (1 = next), else 0
@@ -89,6 +91,7 @@ export interface ISettings {
   pollSeconds: number;
   videoCheck: VideoCheck;
   copyParallel: number; // copies run at once, 1–6
+  copySpeedLimit: number; // total SFTP copy speed from the Pi, MB/s; 0 = unlimited
   sshHost: string;
   sshPort: number;
   sshUser: string;

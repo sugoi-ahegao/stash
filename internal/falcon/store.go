@@ -71,6 +71,7 @@ var schema = []string{
 		PRIMARY KEY (hash, rel_path)
 	);`,
 	`ALTER TABLE plans ADD COLUMN source TEXT NOT NULL DEFAULT 'picked';`,
+	`ALTER TABLE copies ADD COLUMN video_check TEXT NOT NULL DEFAULT '';`,
 }
 
 // Copy statuses.
@@ -106,6 +107,9 @@ type Copy struct {
 	Error       string `json:"error" db:"error"`
 	// Verified: every file's size and SHA-256 matched the Pi's.
 	Verified bool `json:"verified" db:"verified"`
+	// VideoCheck is the video check's outcome once it has run or been skipped:
+	// "3 videos ok", "skipped: no videos", "off"; "" before then.
+	VideoCheck string `json:"videoCheck" db:"video_check"`
 	// PhaseProgress is how far verifying or checking has got, 0 to 1, while a
 	// job runs.
 	PhaseProgress float64 `json:"phaseProgress" db:"-"`
@@ -220,7 +224,7 @@ func (s *Store) SaveSettings(ctx context.Context, settings Settings) error {
 }
 
 const copyColumns = `hash, name, destination, remote_path, staging_path, final_path, status,
-	bytes_done, bytes_total, error, verified, created_at, updated_at`
+	bytes_done, bytes_total, error, verified, video_check, created_at, updated_at`
 
 func (s *Store) Copy(ctx context.Context, hash string) (*Copy, error) {
 	var c Copy
@@ -249,12 +253,12 @@ func (s *Store) PutCopy(ctx context.Context, c *Copy) error {
 	c.UpdatedAt = now
 	_, err := s.db.NamedExecContext(ctx, `INSERT INTO copies (`+copyColumns+`) VALUES
 		(:hash, :name, :destination, :remote_path, :staging_path, :final_path, :status,
-		 :bytes_done, :bytes_total, :error, :verified, :created_at, :updated_at)
+		 :bytes_done, :bytes_total, :error, :verified, :video_check, :created_at, :updated_at)
 		ON CONFLICT (hash) DO UPDATE SET name = excluded.name, destination = excluded.destination,
 		 remote_path = excluded.remote_path, staging_path = excluded.staging_path,
 		 final_path = excluded.final_path, status = excluded.status, bytes_done = excluded.bytes_done,
 		 bytes_total = excluded.bytes_total, error = excluded.error, verified = excluded.verified,
-		 updated_at = excluded.updated_at`, c)
+		 video_check = excluded.video_check, updated_at = excluded.updated_at`, c)
 	return err
 }
 

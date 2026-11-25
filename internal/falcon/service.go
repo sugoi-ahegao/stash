@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/stashapp/stash/pkg/logger"
+	"golang.org/x/time/rate"
 )
 
 // Stash is what Falcon needs from Stash.
@@ -54,6 +55,8 @@ type Service struct {
 	// Falcon knows (sweep.go)
 	missing map[string]int
 	pollNow chan struct{}
+	// throttle is the copy speed limit, shared by all copies (throttle.go)
+	throttle *rate.Limiter
 
 	// copyMu makes starting a copy (by a click, or by a plan) one at a time,
 	// so a torrent is never copied twice.
@@ -62,14 +65,15 @@ type Service struct {
 
 func NewService(store *Store, stash Stash) *Service {
 	return &Service{
-		store:   store,
-		stash:   stash,
-		now:     time.Now,
-		dial:    dialSFTPClient,
-		runs:    map[string]*run{},
-		limit:   DefaultSettings().CopyParallel,
-		missing: map[string]int{},
-		pollNow: make(chan struct{}, 1),
+		store:    store,
+		stash:    stash,
+		now:      time.Now,
+		dial:     dialSFTPClient,
+		runs:     map[string]*run{},
+		limit:    DefaultSettings().CopyParallel,
+		missing:  map[string]int{},
+		pollNow:  make(chan struct{}, 1),
+		throttle: newThrottle(),
 	}
 }
 
@@ -80,6 +84,7 @@ func (s *Service) Start(ctx context.Context) {
 	}
 	if settings, err := s.settings(ctx); err == nil {
 		s.setLimit(settings.CopyParallel)
+		s.setSpeedLimit(settings.CopySpeedLimit)
 	}
 	go s.pollLoop(ctx)
 }
@@ -536,7 +541,7 @@ func (s *Service) runCopy(ctx context.Context, hash string, r *run) {
 		}
 	}
 	step("Copying from the Pi", func() {
-		err = client.CopyTree(ctx, c.RemotePath, filepath.Dir(c.StagingPath), track)
+		err = client.CopyTree(withThrottle(ctx, s.throttle), c.RemotePath, filepath.Dir(c.StagingPath), track)
 	})
 	if err != nil {
 		fail(err)
@@ -591,8 +596,16 @@ func (s *Service) runCopy(ctx context.Context, hash string, r *run) {
 		return
 	}
 
-	// Decode check of the video files, by Stash's own ffmpeg.
-	if settings.VideoCheck != VideoCheckOff && hasVideo(checks) {
+	// Decode check of the video files, by Stash's own ffmpeg. A torrent with no
+	// video (pictures, documents) skips it and moves as it is.
+	switch videos := countVideos(checks); {
+	case settings.VideoCheck == VideoCheckOff:
+		c.VideoCheck = "off"
+	case videos == 0:
+		c.VideoCheck = "skipped: no videos"
+		logger.Infof("falcon: %q has no videos; video check skipped", c.Name)
+	}
+	if settings.VideoCheck != VideoCheckOff && countVideos(checks) > 0 {
 		ffmpeg, ffprobe := s.stash.FFmpegPaths()
 		if ffmpeg == "" || ffprobe == "" {
 			fail(errors.New("stash has no ffmpeg and ffprobe set up, so the video check can't run"))
@@ -618,6 +631,19 @@ func (s *Service) runCopy(ctx context.Context, hash string, r *run) {
 		}
 		logger.Infof("falcon: video check (%s) of %q took %s", settings.VideoCheck, c.Name,
 			time.Since(started).Round(time.Millisecond))
+		bad := 0
+		for _, v := range results {
+			if v.Status != CheckOK {
+				bad++
+			}
+		}
+		c.VideoCheck = fmt.Sprintf("%d of %d videos ok", len(results)-bad, len(results))
+		if bad == 0 {
+			c.VideoCheck = fmt.Sprintf("%d videos ok", len(results))
+			if len(results) == 1 {
+				c.VideoCheck = "1 video ok"
+			}
+		}
 		for _, v := range results {
 			if v.Status != CheckOK {
 				// Left in staging; the page offers Move anyway or Delete staged copy.
@@ -645,13 +671,14 @@ func (s *Service) phase(r *run, fraction float64) {
 	s.mu.Unlock()
 }
 
-func hasVideo(checks []fileCheck) bool {
+func countVideos(checks []fileCheck) int {
+	n := 0
 	for _, c := range checks {
 		if isVideo(c.Rel) {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // finish moves a staged copy into its final folder and scans it.
@@ -805,6 +832,7 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 		return current, err
 	}
 	s.setLimit(merged.CopyParallel)
+	s.setSpeedLimit(merged.CopySpeedLimit)
 	select {
 	case s.pollNow <- struct{}{}:
 	default:

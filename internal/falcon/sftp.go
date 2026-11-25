@@ -170,11 +170,20 @@ func copyTree(ctx context.Context, client *sftp.Client, remotePath, localDir str
 
 func copyFile(ctx context.Context, client *sftp.Client, remote, local string, size int64, report func(int64)) error {
 	var offset int64
+	exists := false
 	if info, err := os.Stat(local); err == nil {
-		offset = info.Size()
+		offset, exists = info.Size(), true
 	}
-	if offset == size {
+	if offset == size && exists {
 		return nil
+	}
+	if size == 0 {
+		// an empty file (a torrent's placeholder or .nfo): nothing to read, but
+		// it must exist in staging for the verify and the move
+		if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(local, nil, 0o644)
 	}
 	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
 		return err
@@ -226,6 +235,11 @@ type ctxWriter struct {
 
 func (c *ctxWriter) Write(p []byte) (int, error) {
 	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	// the speed limit (throttle.go): the Pi's upload is what's limited, and the
+	// reads ahead of this write are bounded, so waiting here slows them too
+	if err := waitThrottle(c.ctx, len(p)); err != nil {
 		return 0, err
 	}
 	n, err := c.w.Write(p)

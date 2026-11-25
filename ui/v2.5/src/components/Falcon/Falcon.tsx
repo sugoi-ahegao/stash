@@ -105,6 +105,11 @@ const CopyState: React.FC<{ copy: ICopy | null }> = ({ copy }) => {
           <Icon icon={faCheck} /> verified
         </span>
       )}
+      {copy.status === "done" && copy.videoCheck && (
+        <span className="text-muted falcon-video-check">
+          video check: {copy.videoCheck}
+        </span>
+      )}
     </>
   );
 };

@@ -17,6 +17,8 @@ import {
   badgeFor,
   notificationFor,
   toastFor,
+  startedThisSession,
+  SESSION_GRACE_MS,
   TOAST_MS,
   pathToFileUrl,
   pickFilename,
@@ -252,4 +254,29 @@ test("planStatus says what the toast shows after a pick", () => {
   const failed = planStatus("E", null, new Error("already copied to E (done)"));
   assert.equal(failed.ok, false);
   assert.match(failed.text, /already copied/);
+});
+
+test("only downloads that started in this session are sent", () => {
+  const session = Date.parse("2026-11-25T10:00:00Z");
+  const at = (iso, extra = {}) => ({ id: 1, filename: "x.torrent", startTime: iso, ...extra });
+
+  // started after the browser or the extension started: sent
+  assert.equal(startedThisSession(at("2026-11-25T10:00:01Z"), session), true);
+  // the first event woke the worker a moment after the download began: still sent
+  assert.equal(startedThisSession(at(new Date(session - SESSION_GRACE_MS + 500).toISOString()), session), true);
+
+  // an old download Edge re-reports (history, a restored session): ignored
+  assert.equal(startedThisSession(at("2026-11-24T23:51:00Z", { state: "complete" }), session), false);
+  // a download from before a browser restart that Edge resumes: ignored
+  assert.equal(startedThisSession(at("2026-11-25T09:40:00Z", { state: "in_progress" }), session), false);
+  // the extension reloaded mid-download (the session starts again at the reload)
+  const reload = Date.parse("2026-11-25T10:30:00Z");
+  const running = at("2026-11-25T10:29:00Z", { state: "in_progress" });
+  assert.equal(startedThisSession(running, session), true);
+  assert.equal(startedThisSession(running, reload), false);
+
+  // no start time, or no session yet: never sent
+  assert.equal(startedThisSession({ id: 2 }, session), false);
+  assert.equal(startedThisSession(at("not a date"), session), false);
+  assert.equal(startedThisSession(at("2026-11-25T10:00:01Z"), undefined), false);
 });

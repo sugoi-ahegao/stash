@@ -1553,3 +1553,138 @@ func TestGenerateDefaultsToAllAndReachesTheScan(t *testing.T) {
 		t.Fatalf("scan got %+v", env.stash.generated)
 	}
 }
+
+// A pack: several videos, some in nested folders, with pictures, an .nfo and an
+// empty file. Everything is copied and verified, every video checked, and the
+// whole tree moved as it was.
+func TestMultiFileTorrentWithNestedVideosAndPictures(t *testing.T) {
+	env := newTestEnv(t)
+	src := filepath.Join(t.TempDir(), "v.mkv")
+	video := makeVideo(t, src)
+	settings, _ := env.service.SettingsView(context.Background())
+	settings.VideoCheck = VideoCheckQuick
+	if _, err := env.service.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{
+		"Pack/a.mkv":                   video,
+		"Pack/Season 1/b.mkv":          video,
+		"Pack/Season 1/Extras/c.mkv":   video,
+		"Pack/Pictures/cover.jpg":      []byte("\xff\xd8 not really a jpeg"),
+		"Pack/Pictures/Set 2/0001.png": pattern(4000, 9),
+		"Pack/info.nfo":                []byte("info"),
+		"Pack/Season 1/empty.txt":      {},
+	}
+	env.finished(t, "m1", "Pack", files)
+	env.call(t, "POST", "/torrents/m1/copy", map[string]string{"destination": "E drive"}, nil)
+	env.service.waitIdle()
+
+	c := env.copyOf(t, "m1")
+	if c.Status != StatusDone || !c.Verified || c.VideoCheck != "3 videos ok" {
+		t.Fatalf("copy: %+v", c)
+	}
+	for rel, data := range files {
+		got, err := os.ReadFile(filepath.Join(env.dest.Final, filepath.FromSlash(rel)))
+		if err != nil || !bytes.Equal(got, data) {
+			t.Errorf("%s in the library: %v (%d bytes, want %d)", rel, err, len(got), len(data))
+		}
+	}
+	var report Report
+	env.call(t, "GET", "/torrents/m1/report", nil, &report)
+	if len(report.Files) != len(files) || len(report.Videos) != 3 {
+		t.Fatalf("report: %d files, %d videos", len(report.Files), len(report.Videos))
+	}
+	if len(env.stash.scanned) != 1 || env.stash.scanned[0] != filepath.Join(env.dest.Final, "Pack") {
+		t.Errorf("scanned %v", env.stash.scanned)
+	}
+}
+
+// A torrent with no video (a picture set) copies, verifies and moves; the video
+// check is skipped and says so.
+func TestTorrentWithoutVideoSkipsTheVideoCheck(t *testing.T) {
+	env := newTestEnv(t)
+	settings, _ := env.service.SettingsView(context.Background())
+	settings.VideoCheck = VideoCheckFull
+	if _, err := env.service.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	env.finished(t, "p1", "Photos", map[string][]byte{
+		"Photos/001.jpg": pattern(3000, 1), "Photos/Set B/002.jpg": pattern(2000, 2)})
+	env.finished(t, "p2", "one.jpg", map[string][]byte{"one.jpg": pattern(1500, 3)}) // a single file
+	for _, h := range []string{"p1", "p2"} {
+		env.call(t, "POST", "/torrents/"+h+"/copy", map[string]string{"destination": "E drive"}, nil)
+	}
+	env.service.waitIdle()
+	for _, h := range []string{"p1", "p2"} {
+		if c := env.copyOf(t, h); c.Status != StatusDone || !c.Verified || c.VideoCheck != "skipped: no videos" {
+			t.Fatalf("%s: %+v", h, c)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(env.dest.Final, "Photos", "Set B", "002.jpg")); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(filepath.Join(env.dest.Final, "one.jpg")); err != nil {
+		t.Error(err)
+	}
+
+	// with the check off, it says off
+	settings.VideoCheck = VideoCheckOff
+	if _, err := env.service.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	env.finished(t, "p3", "More", map[string][]byte{"More/x.mkv": []byte("not checked")})
+	env.call(t, "POST", "/torrents/p3/copy", map[string]string{"destination": "E drive"}, nil)
+	env.service.waitIdle()
+	if c := env.copyOf(t, "p3"); c.Status != StatusDone || c.VideoCheck != "off" {
+		t.Fatalf("p3: %+v", c)
+	}
+}
+
+// The speed limit caps the total of copies running at once, roughly.
+func TestSpeedLimitCapsAllCopiesTogether(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	settings, _ := env.service.SettingsView(ctx)
+	settings.CopyParallel = 2
+	settings.CopySpeedLimit = 1 // MB/s
+	if _, err := env.service.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	env.finished(t, "s1", "One", map[string][]byte{"One/a.bin": pattern(768<<10, 1)})
+	env.finished(t, "s2", "Two", map[string][]byte{"Two/b.bin": pattern(768<<10, 2)})
+	started := time.Now()
+	for _, h := range []string{"s1", "s2"} {
+		env.call(t, "POST", "/torrents/"+h+"/copy", map[string]string{"destination": "E drive"}, nil)
+	}
+	env.service.waitIdle()
+	took := time.Since(started)
+	for _, h := range []string{"s1", "s2"} {
+		if c := env.copyOf(t, h); c.Status != StatusDone {
+			t.Fatalf("%s: %+v", h, c)
+		}
+	}
+	// 1.5 MB at 1 MB/s, less the first 256 KB burst: about 1.25 s, whatever the split
+	if took < 1100*time.Millisecond || took > 4*time.Second {
+		t.Errorf("1.5 MB at a 1 MB/s limit took %s", took)
+	}
+
+	// unlimited again: the same again is quick
+	settings.CopySpeedLimit = 0
+	if _, err := env.service.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	env.finished(t, "s3", "Three", map[string][]byte{"Three/c.bin": pattern(1536<<10, 3)})
+	started = time.Now()
+	env.call(t, "POST", "/torrents/s3/copy", map[string]string{"destination": "E drive"}, nil)
+	env.service.waitIdle()
+	if took := time.Since(started); took > time.Second {
+		t.Errorf("unlimited copy took %s", took)
+	}
+
+	// a negative limit is saved as unlimited
+	settings.CopySpeedLimit = -3
+	saved, _ := env.service.SaveSettings(ctx, settings)
+	if saved.CopySpeedLimit != 0 {
+		t.Errorf("negative limit saved as %v", saved.CopySpeedLimit)
+	}
+}
