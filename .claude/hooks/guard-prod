@@ -1,32 +1,188 @@
-#!/usr/bin/env bash
-# PreToolUse hook for Bash: asks the user before a command touches production (the Windows
-# stash.exe on :9999, docs/codebase/11-production-and-dev.md), replaces the dev library, or
-# commits a merge. Read-only commands (scripts/prod status, logs) pass through.
+#!/usr/bin/env python3
+# PreToolUse hook for Bash: protects production (the Windows stash.exe on :9999, its data
+# directory C:\Users\<you>\.stash, and the video libraries) while staying out of the way.
+#
+#   allow  reading production: ls, grep, cat, sqlite3 -readonly, copying FROM it, tasklist,
+#          GraphQL queries to :9999, scripts/prod status/logs. No prompt, as long as every
+#          part of the command is a plain read.
+#   deny   writing to production's data or the video libraries, killing stash.exe, opening
+#          production's database writable. The reason tells the agent what to do instead.
+#   ask    anything meant to change production (scripts/prod ship, start, stop, pull-data,
+#          a GraphQL mutation to :9999) or a command the hook can't classify. The prompt
+#          says in plain words what will happen.
+#
+# Anything that doesn't touch production gets no decision here and follows the normal
+# permission settings. docs/decisions/0005-production-on-windows.md says why.
 
-set -euo pipefail
+import json
+import re
+import shlex
+import sys
 
-cmd="$(jq -r '.tool_input.command // empty')"
-[[ -n "$cmd" ]] || exit 0
+# production's data directory, as WSL and as Windows see it
+PROD_DATA = r"(/mnt/c/Users/[^/\s'\"]+/\.stash\b|[Cc]:\\+Users\\+[^\\\s'\"]+\\+\.stash\b)"
+# the video libraries (production config.yml, `stash:` paths)
+LIBRARIES = r"(/mnt/[a-z]/sys\.tmp\b|[A-Za-z]:\\+sys\.tmp\b)"
+PROTECTED = re.compile(f"{PROD_DATA}|{LIBRARIES}")
 
-ask() {
-	jq -n --arg r "$1" \
-		'{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
-	exit 0
+READ_CMDS = {
+    "ls", "cat", "head", "tail", "less", "grep", "egrep", "rg", "stat", "du", "df", "wc",
+    "file", "diff", "cmp", "md5sum", "sha1sum", "sha256sum", "readlink", "realpath",
+    "basename", "dirname", "test", "[", "echo", "printf", "sort", "uniq", "cut", "tr",
+    "jq", "yq", "strings", "hexdump", "xxd", "od", "ffprobe", "mediainfo", "tree", "true",
+    "local-llm", "column", "nl", "tasklist.exe", "tasklist",
 }
+WRITE_CMDS = {
+    "rm", "rmdir", "mv", "touch", "truncate", "dd", "chmod", "chown", "ln", "mkdir",
+    "tee", "shred", "unlink", "install", "trash", "trash-put",
+}
+WRAPPERS = {"sudo", "time", "nice", "ionice", "command", "env", "nohup"}
+SEPARATORS = {";", "&&", "||", "|", "&", "|&", "\n", "(", ")"}
 
-if [[ "$cmd" =~ scripts/prod[[:space:]]+(setup|ship|plugins|start|stop|autostart) ]]; then
-	ask "This changes production (scripts/prod ${BASH_REMATCH[1]}). Production is the library actually in use."
-fi
-if [[ "$cmd" =~ scripts/prod[[:space:]]+pull-data ]]; then
-	ask "scripts/prod pull-data replaces the dev library with a copy of production's."
-fi
-if [[ "$cmd" =~ /mnt/c/Users/[^/[:space:]]+/\.stash ]]; then
-	ask "This command touches production's data directory (.stash on Windows)."
-fi
-if [[ "$cmd" =~ (stash\.exe|taskkill) ]]; then
-	ask "This command touches the production stash.exe process."
-fi
-if [[ "$cmd" =~ scripts/upstream-sync[[:space:]]+(start|finish) ]]; then
-	ask "scripts/upstream-sync ${BASH_REMATCH[1]} creates a branch and worktree (start) or commits the merge (finish)."
-fi
-exit 0
+
+def decide(decision, reason):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": decision,
+        "permissionDecisionReason": reason,
+    }}))
+    sys.exit(0)
+
+
+def segments(cmd):
+    lex = shlex.shlex(cmd.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
+    lex.whitespace_split = True
+    seg = []
+    for tok in lex:
+        if tok in SEPARATORS:
+            if seg:
+                yield seg
+            seg = []
+        else:
+            seg.append(tok)
+    if seg:
+        yield seg
+
+
+def program(seg):
+    """The command word, skipping VAR=x assignments and wrappers like sudo."""
+    for i, tok in enumerate(seg):
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tok) or tok in WRAPPERS:
+            continue
+        return tok.rsplit("/", 1)[-1], seg[i + 1:]
+    return "", []
+
+
+def is_protected(tok):
+    return bool(PROTECTED.search(tok))
+
+
+def classify(seg):
+    """('read' | 'other' | 'deny' | 'ask', reason) for one simple command."""
+    prog, args = program(seg)
+    touches = any(is_protected(t) for t in seg)
+
+    # redirecting output into production or a library
+    for i, tok in enumerate(seg[:-1]):
+        if tok in (">", ">>") and is_protected(seg[i + 1]):
+            return "deny", f"Blocked: this writes a file into production's data or a video library ({seg[i + 1]}). Write to dev's .local/ or the scratchpad instead."
+
+    # the production process
+    if prog in ("taskkill", "taskkill.exe", "pkill", "killall") or (
+            prog in ("powershell.exe", "pwsh", "pwsh.exe") and re.search(r"Stop-Process|\.Kill\(", " ".join(args))):
+        if re.search(r"stash", " ".join(args), re.I):
+            return "deny", "Blocked: this would kill production's stash.exe. Production is stopped and started only with scripts/prod stop/start or ship, when Pranav asks."
+    if prog in ("tasklist", "tasklist.exe"):
+        return "read", ""
+
+    # the production server's API
+    joined = " ".join(seg)
+    if re.search(r"localhost:9999|127\.0\.0\.1:9999", joined):
+        if re.search(r"\bmutation\b", joined):
+            return "ask", "PRODUCTION: send a change (a GraphQL mutation) to the live stash on :9999. Mutations edit the real library."
+        if prog in ("curl", "powershell.exe", "pwsh", "pwsh.exe"):
+            return "read", ""
+
+    if re.search(r"(^|[\\/\s])stash\.exe\b", joined) and touches:
+        return "ask", "PRODUCTION: run or replace production's stash.exe directly (normally only scripts/prod does this)."
+
+    if not touches:
+        return ("read" if prog in READ_CMDS else "other"), ""
+
+    # from here on the command names production's data or a video library
+    where = "production's data (.stash)" if re.search(PROD_DATA, joined) else "a video library"
+    if prog in WRITE_CMDS:
+        return "deny", f"Blocked: `{prog}` would change {where}. Production's files and the videos are read-only to agents; work on dev's copy in .local/ instead."
+    if prog == "sed":
+        if any(a.startswith("-i") or a == "--in-place" for a in args):
+            return "deny", f"Blocked: `sed -i` would edit a file in {where}. Copy it to dev or the scratchpad first."
+        return "read", ""
+    if prog == "find":
+        if any(a in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf") for a in args):
+            return "deny", f"Blocked: this find runs actions inside {where}. Use a plain find to list, then act on dev's copy."
+        return "read", ""
+    if prog == "awk":
+        return "read", ""
+    if prog == "sqlite3":
+        ro = any(a == "-readonly" or "immutable=1" in a or "mode=ro" in a for a in args)
+        if ro:
+            return "read", ""
+        return "deny", "Blocked: production's database opened writable. Open it with `sqlite3 -readonly` (or `file:...?immutable=1`); to change data, work on dev's copy."
+    if prog in ("cp", "rsync", "scp"):
+        targets = [a for a in args if not a.startswith("-")]
+        if targets and is_protected(targets[-1]):
+            return "deny", f"Blocked: `{prog}` would write into {where}. Copying FROM production is fine; copying INTO it only happens through scripts/prod ship."
+        if prog == "rsync" and any(a.startswith("--remove-source") for a in args):
+            return "deny", f"Blocked: rsync --remove-source-files would delete files from {where}."
+        if prog == "cp":
+            return "read", ""
+        return "other", ""
+    if prog in READ_CMDS:
+        return "read", ""
+    return "ask", f"PRODUCTION: a `{prog}` command that names {where}. The hook can't tell whether it only reads; check it doesn't write, move or delete anything there."
+
+
+def main():
+    cmd = json.load(sys.stdin).get("tool_input", {}).get("command") or ""
+    if not cmd:
+        return
+
+    m = re.search(r"scripts/prod\s+([a-z-]+)", cmd)
+    if m:
+        sub = m.group(1)
+        asks = {
+            "ship": "SHIP TO PRODUCTION: build this checkout and replace the running stash.exe. Production restarts; the real library is used from then on.",
+            "start": "PRODUCTION: start production's stash.exe.",
+            "stop": "PRODUCTION: stop production's stash.exe. The library is offline until it's started again.",
+            "autostart": "PRODUCTION: change whether production's stash starts with Windows.",
+            "setup": "PRODUCTION: one-time setup that moves the dev library into production.",
+            "plugins": "PRODUCTION: change production's plugins.",
+            "pull-data": "Refresh DEV from production: dev's library (.local/) is replaced with a fresh copy of production's. Production is only read. The dev server on :9998 must be stopped.",
+        }
+        if sub in asks:
+            decide("ask", asks[sub])
+    m = re.search(r"scripts/upstream-sync\s+(start|finish)", cmd)
+    if m:
+        decide("ask", {"start": "Upstream sync: create a sync branch and worktree.",
+                       "finish": "Upstream sync: commit the upstream merge."}[m.group(1)])
+
+    try:
+        results = [classify(s) for s in segments(cmd)]
+    except ValueError:
+        if PROTECTED.search(cmd) or "stash.exe" in cmd:
+            decide("ask", "PRODUCTION: a command naming production or a video library that the hook couldn't parse. Check it only reads.")
+        return
+
+    for kind, reason in results:
+        if kind == "deny":
+            decide("deny", reason)
+    asks = [r for k, r in results if k == "ask"]
+    if asks:
+        decide("ask", " / ".join(dict.fromkeys(asks)))
+    touched = PROTECTED.search(cmd) or re.search(r"tasklist|:9999", cmd)
+    if touched and all(k == "read" for k, _ in results):
+        decide("allow", "Reads production without changing it.")
+    # otherwise: no opinion, the normal permission settings apply
+
+
+main()
