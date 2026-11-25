@@ -14,6 +14,7 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 
 ## 2026-11-25
 
+- feat(falcon): multi-file torrents, a copy speed limit, and the extension ignores downloads from before it started `a20d11796`
 - feat(falcon): a default destination pre-selected for every torrent, and its own generate options for new videos `b6cbcae2e`
 
 ## 2026-11-24
