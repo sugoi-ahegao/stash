@@ -3,7 +3,7 @@
 A personal fork of [stash](https://github.com/stashapp/stash) on branch `main-sugoi-ahegao`.
 Upstream is `upstream/develop`. One Go binary embeds a React SPA (`ui/v2.5`) and talks to
 one SQLite file. Everything goes through GraphQL (`/graphql`), except media, which streams
-over REST.
+over REST, and the fork's Falcon (`/falcon/api`, with a database of its own).
 
 `README.md` and `docs/*.md` are upstream's. `docs/AI_POLICY.md` governs pull requests *to
 upstream* and doesn't apply to work on this fork. Don't edit upstream's docs: changes
@@ -20,6 +20,7 @@ there only conflict on the next merge.
 | working in the UI | [05 frontend architecture](docs/codebase/05-frontend-architecture.md), [08 components](docs/codebase/08-frontend-components.md) |
 | looking for a recipe or a known trap | [06 recipes & gotchas](docs/codebase/06-recipes-and-gotchas.md) |
 | changing a fork feature | [07 this fork](docs/codebase/07-this-fork.md) |
+| changing Falcon or its extension | [07 this fork](docs/codebase/07-this-fork.md) (Falcon section), [`falcon/README.md`](falcon/README.md) |
 | running, shipping, worktrees | [11 production & dev](docs/codebase/11-production-and-dev.md) |
 | wondering why something is the way it is | [`docs/decisions/`](docs/decisions/README.md) |
 | wondering what changed recently | [`FORK_CHANGELOG.md`](FORK_CHANGELOG.md), `git log` |

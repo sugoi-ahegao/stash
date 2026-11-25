@@ -1,0 +1,15 @@
+// fork: the full navbar (xl and up) with every label needs about 1650px: the
+// menu, the utility buttons, a list page's New button and Log out. Below that
+// the right-hand buttons (settings, theme, help) were pushed off screen, so the
+// menu shows its icons alone; each button's title names it (MainNavbar.tsx).
+@include media-breakpoint-up(xl) {
+  @media (max-width: 1699.98px) {
+    .top-nav .nav-menu-icon {
+      margin: 0;
+
+      + span {
+        display: none;
+      }
+    }
+  }
+}

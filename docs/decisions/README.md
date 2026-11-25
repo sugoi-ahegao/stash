@@ -15,6 +15,9 @@ purpose. Each one is short: the problem, what was chosen, what it costs.
 | 0007 | [The fork keeps its own changelog](0007-fork-changelog.md) | 2026-10-24 |
 | 0008 | [Search suggestions are built in the UI from tiered find* queries](0008-search-suggestions-ui-only.md) | 2026-11-15 |
 | 0009 | [Loop rating keeps its own SQLite file, outside Stash's database](0009-loop-rating-storage.md) | 2026-11-24 |
+| 0010 | [Falcon is built into the fork, not a plugin or a separate program](0010-falcon-built-into-the-fork.md) | 2026-11-24 |
+| 0011 | [Falcon keeps its own SQLite file, outside Stash's database](0011-falcon-own-database.md) | 2026-11-24 |
+| 0012 | [Falcon copies run on its own runner, not Stash's job queue](0012-falcon-own-copy-runner.md) | 2026-11-24 |
 
 ## Adding one
 

@@ -43,6 +43,8 @@ the Apollo cache-invalidation contract that ties them together).
 Stash is a **single Go binary** that embeds a **React SPA** and talks to a **single
 SQLite file**. Everything the UI does goes through **one GraphQL endpoint** (`/graphql`),
 except media bytes, which stream over **plain REST routes** (`/scene/{id}/stream`, etc.).
+(The fork adds one exception: [Falcon](07-this-fork.md#falcon-torrents-from-the-browser-to-the-library)
+is a REST API at `/falcon/api` with its own SQLite file.)
 
 ```
                        ┌──────────────────────────── stash binary ─────────────────────────────┐

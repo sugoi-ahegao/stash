@@ -52,6 +52,8 @@ shortcut, and no dependency on a WSL terminal being open.
     config.yml                     production settings (stash's default config location)
     stash-go.sqlite                the real library
     loops.sqlite                   loop rating (pkg/looprating), next to stash's database
+    falcon.sqlite                  Falcon's settings and copies (decision 0011); like
+                                   dev's and a worktree's, never copied between installs
     generated\  blobs\  cache\     production's own copies
     ui\                            served instead of the embedded UI (ui_location)
     stash.log                      logfile

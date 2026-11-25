@@ -5,8 +5,10 @@
 A **single statically-linkable Go binary** that:
 
 - serves an embedded React SPA,
-- exposes one GraphQL API and a set of REST media routes,
-- owns one SQLite database file,
+- exposes one GraphQL API and a set of REST media routes (the fork's
+  [Falcon](07-this-fork.md#falcon-torrents-from-the-browser-to-the-library) adds a REST API),
+- owns one SQLite database file (the fork's loop rating and Falcon each keep a small one
+  beside it),
 - shells out to `ffmpeg`/`ffprobe` for all media work,
 - runs long operations as in-process background jobs,
 - and can be extended at runtime by **plugins** (external processes *and* injected JS)

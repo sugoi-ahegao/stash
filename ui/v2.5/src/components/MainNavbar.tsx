@@ -43,6 +43,7 @@ import {
   faRepeat, // fork
 } from "@fortawesome/free-solid-svg-icons";
 import { baseURL } from "src/core/createClient";
+import { faFalcon } from "src/components/Falcon/falconIcon"; // fork
 import { PatchComponent } from "src/patch";
 
 interface IMenuItem {
@@ -107,6 +108,11 @@ const messages = defineMessages({
     id: "loops",
     defaultMessage: "Loops",
   },
+  // fork: falcon
+  falcon: {
+    id: "falcon",
+    defaultMessage: "Falcon",
+  },
 });
 
 const allMenuItems: IMenuItem[] = [
@@ -124,6 +130,14 @@ const allMenuItems: IMenuItem[] = [
     href: "/loops",
     icon: faRepeat,
     hotkey: "g o",
+  },
+  // fork: falcon (src/components/Falcon)
+  {
+    name: "falcon",
+    message: messages.falcon,
+    href: "/falcon",
+    icon: faFalcon,
+    hotkey: "g f",
   },
   {
     name: "scenes",
@@ -232,7 +246,9 @@ export const MainNavbar: React.FC = () => {
 
     return allMenuItems.filter(
       (menuItem) =>
-        cfgMenuItems!.includes(menuItem.name) || menuItem.name === "loops" // fork: shown until the menu settings list it
+        cfgMenuItems!.includes(menuItem.name) ||
+        menuItem.name === "loops" || // fork: shown until the menu settings list it
+        menuItem.name === "falcon" // fork
     );
   }, [configuration]);
 
@@ -397,7 +413,12 @@ export const MainNavbar: React.FC = () => {
               className="col-4 col-sm-3 col-md-2 col-lg-auto"
             >
               <LinkContainer activeClassName="active" exact to={href}>
-                <Button className="minimal p-4 p-xl-2 d-flex d-xl-inline-block flex-column justify-content-between align-items-center">
+                <Button
+                  className="minimal p-4 p-xl-2 d-flex d-xl-inline-block flex-column justify-content-between align-items-center"
+                  // fork: names the button where only its icon shows
+                  title={intl.formatMessage(message)}
+                  aria-label={intl.formatMessage(message)}
+                >
                   <Icon
                     {...{ icon }}
                     className="nav-menu-icon d-block d-xl-inline mb-2 mb-xl-0"

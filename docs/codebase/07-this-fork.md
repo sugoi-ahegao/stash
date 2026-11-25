@@ -18,7 +18,8 @@ lifecycle lives in `internal/api/scene_featured.go`, hooked into
 `resolver_mutation_scene.go` by a few `// fork` call sites. View history adds GraphQL
 schema, a store and one **fork migration** (`pkg/sqlite/migrations_fork/`, its own stream,
 see doc 12). Two more files (`pkg/scene/generate/preview.go`, `pkg/ffmpeg/filter.go`)
-change how previews are sized.
+change how previews are sized. Falcon is a server feature of its own
+(`internal/falcon/`), with its own database and REST API.
 
 Merging upstream is covered by doc 12 and `scripts/upstream-sync`. A rehearsal against 44
 upstream commits had no server-side conflicts.
@@ -103,6 +104,10 @@ upstream commits had no server-side conflicts.
   MOD  MainNavbar.tsx, index.scss,               chrome: flat navbar, shorter slide
        Landing/styles.scss
   MOD  locales/en-GB.json, index.scss
+  NEW  internal/falcon/, internal/manager/falcon.go,   Falcon: torrents to the Pi,
+       components/Falcon/, falcon/                     copies back, the Edge extension
+  MOD  internal/api/server.go, App.tsx,                its `// fork` call sites; go.mod
+       MainNavbar.tsx, index.scss, en-GB.json          adds github.com/pkg/sftp
 ```
 
 Six numbered features below, plus a handful of standalone tweaks. Take them one at a
@@ -782,6 +787,14 @@ separate strip sitting on top of the landing page's full-bleed carousel.
 Both halves are needed — the collapse element paints its own background on mobile
 widths, so leaving `bg-dark` there reintroduces the strip in the expanded menu only.
 
+### Navbar shows icons only below 1700px
+
+From `xl` (1200px, where the full bar appears) to 1700px, the menu entries are icons
+alone (`styles/_navbar-fit.scss`), named by each button's title (`MainNavbar.tsx`). With
+the fork's extra entries and buttons the labelled bar needs about 1650px, and below that
+Settings, the theme switcher and Help sat off screen, where nothing can scroll to them. A
+new menu entry or utility button raises that width: recheck 1700.
+
 ### Carousel slide height — `105vh` → `96vh`
 
 `.featured-slide` in `Landing/styles.scss`. `105vh` deliberately overflowed the viewport
@@ -936,6 +949,8 @@ history. The files most likely to conflict, in order:
     graphql/schema/types/scene.graphql
   internal/api/resolver_mutation_scene.go            `// fork` call sites only
   pkg/ffmpeg/filter.go                               new helper, appended near ScaleWidth
+  internal/api/server.go, go.mod, go.sum             Falcon's mount line and its one
+                                                     dependency (pkg/sftp)
 ```
 
 `pkg/stashbox/graphql/generated_models.go` is upstream's copy. Take theirs on every
@@ -983,4 +998,60 @@ small taste model (`pkg/looprating/model.go`). Its design and storage are in
 - **Shipping the plugin:** `scripts/prod ship` doesn't copy it. `scripts/prod plugins`
   copies `plugins/` into production's `plugins_path`; the venv, `python_path` and the loops
   folder are one-time Windows-side setup.
+
+## Falcon: torrents from the browser to the library
+
+An Edge extension sends magnet links and `.torrent` downloads to qBittorrent on the Pi,
+through Stash. When a torrent has finished, `/falcon` copies it to this PC if Pranav picked
+a destination, checks it, moves it into the library and scans it. Why it's shaped this
+way: decisions [0010](../decisions/0010-falcon-built-into-the-fork.md) (built in),
+[0011](../decisions/0011-falcon-own-database.md) (own database) and
+[0012](../decisions/0012-falcon-own-copy-runner.md) (own runner). **The API contract is
+[`falcon/README.md`](../../falcon/README.md)**: every route, the JSON and the settings.
+The extension is in [`falcon/extension/README.md`](../../falcon/extension/README.md).
+This section is the map.
+
+```
+  Edge extension ─► POST /falcon/api/add ─► qBittorrent (Pi), into <savePathBase>/<today>
+                                                 ▲ poll every 30 s
+  /falcon page   ─► copy, or plan a copy ──► runner: SFTP into staging (resumable)
+                                               ─► verify: size + SHA-256 vs the Pi's
+                                               ─► video check: ffmpeg decodes each video
+                                               ─► rename into final ─► Stash scan of it
+```
+
+- **Server** (`internal/falcon/`): `service.go` (add, poll, start and pause a copy, the
+  phases in `runCopy`), `runner.go` (the queue), `qbit.go`, `sftp.go` (the Pi's host key
+  is pinned on first connect), `verify.go`, `videocheck.go` (a port of
+  `scripts/video-check`), `plans.go` (copies picked before a torrent finishes),
+  `sweep.go`, `destination.go`, `settings.go`, `store.go`, `handler.go`.
+- **Wiring:** `internal/manager/falcon.go` opens `falcon.sqlite`, starts the service and
+  gives it Stash's scan, library paths and ffmpeg. `internal/api/server.go` mounts
+  `/falcon/api` behind Stash's login, which leaves `/falcon` to the UI.
+- **UI** (`ui/v2.5/src/components/Falcon/`): the page, its settings and a fetch client
+  (`api.ts`). No GraphQL.
+- **Destinations** are a name, a staging folder and a final folder. Final may contain
+  `<date>`, the day the torrent was added to qBittorrent, matching the Pi's dated folders.
+  The move is a rename, so both must be on one drive, and final must be inside a Stash
+  library for the scan to import anything. The settings page warns about both.
+- **Nothing copies on its own.** A copy starts from a click, or from a destination picked
+  beforehand (on the page or in the extension's toast).
+- **A check that fails stays in staging.** A hash mismatch deletes that file so a retry
+  copies it again; a video that doesn't decode waits for Move anyway or Delete staged
+  copy.
+- **Deleted in qBittorrent means gone from Falcon** (`sweep.go`), after two successful
+  polls in a row miss it: its plan, a running copy and its staged files. A copy already in
+  the library only loses its row. Failed or empty polls never count.
+- **The logo** is `falcon/extension/icons/falcon.svg`, used at every size. `make-icons.py`
+  beside it draws the extension's PNGs and writes `falconIcon.ts`, the UI's icon. Never
+  edit those outputs.
+
+Tests: `go test -tags "sqlite_stat4 sqlite_math_functions" ./internal/falcon/` (a fake
+qBittorrent, an in-process SFTP server, a fake Stash) and
+`node --test falcon/extension/test/` (not part of `scripts/check`).
+
+**On a new install**, Falcon's settings start empty: the qBittorrent and SSH logins (a key
+path on that machine) and the destinations are entered once on `/falcon`. The extension is
+loaded by hand in Edge and pointed at that Stash; after its files change, press reload on
+its card.
 

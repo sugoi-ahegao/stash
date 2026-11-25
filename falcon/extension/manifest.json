@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "Falcon",
+  "version": "0.4.1",
+  "description": "Sends magnet links and .torrent downloads to qBittorrent on the Pi, through Stash's Falcon.",
+  "minimum_chrome_version": "116",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "downloads",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*",
+    "file:///*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "Falcon",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/falcon-16.png",
+      "32": "icons/falcon-32.png",
+      "48": "icons/falcon-48.png",
+      "128": "icons/falcon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/falcon-16.png",
+    "32": "icons/falcon-32.png",
+    "48": "icons/falcon-48.png",
+    "128": "icons/falcon-128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/falcon-32.png"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ]
+}

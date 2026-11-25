@@ -222,6 +222,8 @@ func Initialize() (*Server, error) {
 	r.Mount("/downloads", server.getDownloadsRoutes())
 	r.Mount("/plugin", server.getPluginRoutes())
 	r.Mount("/loop", server.getLoopRoutes()) // fork: loop rating clips
+	// fork: Falcon (internal/falcon)
+	r.Mount("/falcon/api", manager.GetInstance().FalconRoutes())
 
 	r.HandleFunc("/css", cssHandler(cfg))
 	r.HandleFunc("/javascript", javascriptHandler(cfg))

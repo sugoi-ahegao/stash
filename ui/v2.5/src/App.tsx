@@ -68,6 +68,9 @@ const Scenes = lazyComponent(() => import("./components/Scenes/Scenes"));
 const LoopRating = lazyComponent(
   () => import("./components/LoopRating/LoopRating") // fork
 );
+const Falcon = lazyComponent(
+  () => import("./components/Falcon/Falcon") // fork
+);
 const Landing = lazyComponent(() => import("./components/Landing/Landing"));
 const Settings = lazyComponent(() => import("./components/Settings/Settings"));
 const Stats = lazyComponent(() => import("./components/Stats"));
@@ -264,6 +267,7 @@ export const App: React.FC = () => {
             <Route path="/home" component={FrontPage} />
             <Route path="/scenes" component={Scenes} />
             <Route path="/loops" component={LoopRating} /> {/* fork */}
+            <Route path="/falcon" component={Falcon} /> {/* fork */}
             <Route path="/images" component={Images} />
             <Route path="/galleries" component={Galleries} />
             <Route path="/performers" component={Performers} />
