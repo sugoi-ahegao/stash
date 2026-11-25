@@ -977,7 +977,9 @@ small taste model (`pkg/looprating/model.go`). Its design and storage are in
   or more. NudeNet runs on the GPU (onnxruntime-gpu), clips encode with NVENC, analysis
   decode is on the CPU unless the task arg `decode: gpu` is given. It registers a detector
   version at each run start (`loopDetectorVersion`) and stamps every candidate with it. Its
-  README has the Windows venv setup.
+  README has the Windows venv setup. It runs only in production: dev and worktrees have no
+  `python_path`, so generation fails there
+  ([11 production & dev](11-production-and-dev.md), "Loop generation is production-only").
 - **Shipping the plugin:** `scripts/prod ship` doesn't copy it. `scripts/prod plugins`
   copies `plugins/` into production's `plugins_path`; the venv, `python_path` and the loops
   folder are one-time Windows-side setup.

@@ -80,9 +80,15 @@ where (`"gpu": {"decode": …, "nudenet": …, "encode": …}`).
 
 ### Dev (WSL)
 
-`.local/plugins/loop-generator` is a symlink to this folder, Stash's plugins path is
-`.local/plugins`, and the Python path is `.local/loopgen-venv/bin/python` (made the same
-way, with `python3 -m venv`).
+Generation doesn't run in dev or worktrees, on purpose: `scripts/prod pull-data` copies
+production's plugins and drops `python_path`, so the task runs on Linux `python3`, which
+lacks these packages. Rating and browsing loops work there on the copied clips.
+(docs/codebase/11-production-and-dev.md, "Loop generation is production-only")
+
+To generate in a checkout anyway, as the `feature-loops` worktree did: make a Linux venv
+(`python3 -m venv .local/loopgen-venv`, then the same pip installs), symlink
+`.local/plugins/loop-generator` to this folder, and set the Python path to
+`.local/loopgen-venv/bin/python`.
 
 ## Files
 

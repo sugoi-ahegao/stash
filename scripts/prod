@@ -9,6 +9,9 @@
 #
 # Code goes up, data comes down; nothing done in development can touch the real library.
 #
+# pull-data also brings loop rating: loops.sqlite (next to stash-go.sqlite) and the clips
+# in the UI config's loopsFolder, which land in DEV's .local/loops-media. Both optional.
+#
 # .stash is stash's default config location, so stash.exe needs no arguments: it can be
 # started from a shortcut, the tray, or `stash` on the command line. The UI is served from
 # .stash\ui (ui_location), so a UI-only change ships without rebuilding stash.exe. It still
@@ -55,7 +58,9 @@ dev_running() { ss -ltn 2>/dev/null | grep -q ":$DEV_PORT "; }
 
 # convert_config SRC DST to-windows|to-linux DATA_DIR [key.path=yaml ...]
 #   Rewrites library roots between /mnt/d/... and D:\..., points the data paths into
-#   DATA_DIR, then applies the overrides.
+#   DATA_DIR, then applies the overrides. to-linux also points the loops folder (UI config
+#   loopsFolder) at DATA_DIR/loops-media and drops python_path, a Windows python.exe that
+#   Linux can't run (plugins then use python3 from PATH).
 convert_config() {
 	python3 -I - "$@" <<-'PY'
 		import re, sys, yaml
@@ -86,6 +91,11 @@ convert_config() {
 		    c[key] = data + sep + name
 		for key in ("ui_location", "logfile"):
 		    c.pop(key, None)
+		if not windows:
+		    c.pop("python_path", None)
+		    ui = c.get("ui") or {}
+		    if ui.get("loopsFolder"):
+		        ui["loopsFolder"] = data + "/loops-media"
 
 		for o in overrides:
 		    path, value = o.split("=", 1)
@@ -234,6 +244,51 @@ cmd_status() {
 	fi
 }
 
+# prod_loops_folder: production's loops folder (UI config loopsFolder) as a WSL path, or nothing
+prod_loops_folder() {
+	local win
+	win="$(python3 -I -c 'import sys, yaml; print(((yaml.safe_load(open(sys.argv[1])) or {}).get("ui") or {}).get("loopsFolder") or "")' "$PROD/config.yml")"
+	[[ -z "$win" ]] || wslpath -u "$win"
+}
+
+# pull_loops_db: production's loops.sqlite (loop rating) into DEV, or none if it has none
+pull_loops_db() {
+	local src="$PROD/loops.sqlite" staged="$DEV_DATA/loops.sqlite.incoming"
+	rm -f "$staged" "$staged-wal" "$staged-shm"
+	if [[ ! -f "$src" ]]; then
+		rm -f "$DEV_DATA/loops.sqlite" "$DEV_DATA/loops.sqlite-wal" "$DEV_DATA/loops.sqlite-shm"
+		return
+	fi
+	if is_running; then
+		# stash.exe holds it open in WAL mode, which WSL can't read across 9P (see the
+		# stash-go.sqlite note in docs/codebase/11). Windows' own Python takes a read-only
+		# online backup into Windows' temp folder; nothing is written in production.
+		info "Backing up production's loops.sqlite (Windows Python)"
+		command -v py.exe >/dev/null || die "no Windows Python (py.exe) to back up loops.sqlite with"
+		local tmp
+		tmp="$(wslpath -u "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")/stash-loops-pull.sqlite"
+		rm -f "$tmp"
+		py.exe -3 -I -c '
+import pathlib, sqlite3, sys
+src = sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)
+dst = sqlite3.connect(sys.argv[2])
+src.backup(dst)
+dst.close()
+src.close()
+' "$(winpath "$src")" "$(winpath "$tmp")" || die "backing up production's loops.sqlite failed"
+		mv "$tmp" "$staged"
+	else
+		info "Copying production's loops.sqlite"
+		cp "$src" "$staged"
+		[[ -f "$src-wal" ]] && cp "$src-wal" "$staged-wal"
+		sqlite3 "$staged" 'pragma wal_checkpoint(truncate)' >/dev/null
+		rm -f "$staged-wal" "$staged-shm"
+	fi
+	[[ "$(sqlite3 "$staged" 'pragma integrity_check')" == ok ]] || die "loops.sqlite failed its integrity check"
+	rm -f "$DEV_DATA/loops.sqlite-wal" "$DEV_DATA/loops.sqlite-shm"
+	mv "$staged" "$DEV_DATA/loops.sqlite"
+}
+
 cmd_logs() { tail -n 100 -f "$PROD/stash.log"; }
 
 # copy production's library into DEV, replacing DEV's data
@@ -248,7 +303,10 @@ cmd_pull_data() {
 		info "Asking production for a consistent database backup"
 		local before
 		before="$(date +%s)"
-		ps "Invoke-RestMethod -Method Post -ContentType 'application/json' -Uri http://localhost:$(prod_port)/graphql -Body '{\"query\":\"mutation { backupDatabase(input: {download: false}) }\"}' | Out-Null"
+		# production has a login; its API key (from its own config) authenticates the request
+		local api_key
+		api_key="$(sed -n 's/^api_key: *//p' "$PROD/config.yml")"
+		ps "Invoke-RestMethod -Method Post -ContentType 'application/json' -Headers @{ApiKey='$api_key'} -Uri http://localhost:$(prod_port)/graphql -Body '{\"query\":\"mutation { backupDatabase(input: {download: false}) }\"}' | Out-Null"
 		local backup
 		backup="$(ls -t "$PROD"/stash-go.sqlite.[0-9]* 2>/dev/null | head -1)"
 		[[ -n "$backup" && "$(stat -c %Y "$backup")" -ge "$before" ]] || die "production did not produce a backup"
@@ -269,6 +327,14 @@ cmd_pull_data() {
 		info "Syncing $dir/"
 		rsync -rt --delete "$PROD/$dir/" "$DEV_DATA/$dir/"
 	done
+
+	pull_loops_db
+	local loops
+	loops="$(prod_loops_folder)"
+	if [[ -n "$loops" && -d "$loops" ]]; then
+		info "Syncing the loops folder into loops-media/"
+		rsync -rt --delete "$loops/" "$DEV_DATA/loops-media/"
+	fi
 
 	convert_config "$PROD/config.yml" "$DEV_DATA/config.yml" to-linux "$DEV_DATA" "${DEV_OVERRIDES[@]}"
 	info "DEV now matches production. Start it with: make server-start"

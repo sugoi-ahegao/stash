@@ -51,14 +51,17 @@ shortcut, and no dependency on a WSL terminal being open.
     stash.exe                      shipped binary
     config.yml                     production settings (stash's default config location)
     stash-go.sqlite                the real library
+    loops.sqlite                   loop rating (pkg/looprating), next to stash's database
     generated\  blobs\  cache\     production's own copies
     ui\                            served instead of the embedded UI (ui_location)
     stash.log                      logfile
     shipped                        "<commit> <branch> [(+ uncommitted changes)]"
+  C:\Users\Pranav\stash-loops\     production's loops folder (UI config loopsFolder): clips
 
   ~/projects/stash.worktrees/
     stash/.local/                  dev (the main checkout)
       config.yml  stash-go.sqlite  generated/  blobs/  cache/
+      loops.sqlite  loops-media/   loop rating, copied from production (both optional)
 
     <branch>/                      worktree (wt switch -c <branch>)
       .local/                      its own copy: config.yml  stash-go.sqlite  generated/ …
@@ -85,6 +88,15 @@ changing only:
 | data paths (`database`, `generated`, …) | `C:\Users\Pranav\.stash\…` | `~/projects/stash.worktrees/stash/.local/…` |
 | library roots (`stash:`) | `D:\sys.tmp\…` | `/mnt/d/sys.tmp/…` |
 | `ui_location`, `logfile` | set | unset |
+| `ui.loopsFolder` | `C:\Users\Pranav\stash-loops` | `…/.local/loops-media` (only if production sets it) |
+| `python_path` | the loop generator's Windows venv | unset: plugins use `python3` from `PATH` |
+
+**Loop generation is production-only.** Dropping `python_path` means the loop generator
+plugin runs on Linux `python3`, which has none of its packages (onnxruntime, nudenet, …),
+so the `Generate loops` task fails in dev and worktrees. Rating and browsing loops work,
+on the clips `pull-data` copied. Left this way on purpose (2026-11): generation runs in
+production. To generate in dev, build a Linux venv for `plugins/loop-generator/` and add
+its `python_path` to `DEV_OVERRIDES` in `scripts/prod`.
 
 `nobrowser: true` in both: neither opens a browser on startup. The only place stash opens
 one is `internal/desktop/desktop.go:43`, gated on that setting.
@@ -188,11 +200,18 @@ scripts/prod pull-data       # dev server must be stopped
 ```
 
 Replaces dev's database, `generated/`, `blobs/`, plugins, scrapers and config with
-production's. Anything changed only in dev is lost. About 30 s once the first sync is done:
+production's, and the loop rating data: `loops.sqlite` and the loops folder's clips (into
+`.local/loops-media/`). If production has no `loops.sqlite`, dev's is removed; if it sets
+no loops folder, none is synced. `clip_path`s in `loops.sqlite` are relative to the loops
+folder, so the database needs no path conversion. Anything changed only in dev is lost. About 30 s once the first sync is done:
 `rsync` only copies what changed.
 
 With production running, the database comes from production's own `backupDatabase`
 mutation (a `VACUUM INTO` snapshot). With it stopped, the file is copied directly.
+`loops.sqlite` has no such mutation, so with production running `pull_loops_db` runs
+Windows' own Python (`py.exe -3`) to take a read-only sqlite online backup into Windows'
+`%TEMP%`, then moves it into dev. Nothing is written in production. With production
+stopped it is copied with its `-wal`, like `stash-go.sqlite`.
 
 ⚠️ **Never open production's live database from WSL.** SQLite's WAL mode coordinates
 through a shared-memory file (`-shm`), which doesn't work across the 9P bridge. Even a
@@ -282,8 +301,14 @@ How the copy is made, and why it's safe:
                        (pkg/scene/generate/generator.go:100), and blobs are named by
                        checksum. A worktree replacing or deleting a file only affects
                        its own link.
+  loops.sqlite sqlite3 -readonly .backup   if dev has one
+  loops-media/ cp -al  the loops folder (UI config loopsFolder), hard-linked like
+                       generated/. Safe because the loop generator writes a scene into
+                       a new `.partial` folder and renames it into place, rewrites
+                       result.json via a temp file, and recuts only add clips.
   config.yml   copied, with absolute paths, its own port, DLNA off, no login
-                       (username and password removed)
+                       (username and password removed), ui.loopsFolder → its own
+                       loops-media/
 ```
 
 ⚠️ **Media is shared and unprotected.** Deleting a scene *with its file* in a worktree or

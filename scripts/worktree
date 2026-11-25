@@ -14,10 +14,13 @@
 # `make ui-start` in the worktree.
 #
 # What the copy shares with the main checkout:
-#   database    snapshotted with sqlite's online backup (safe while the dev server runs)
+#   database    snapshotted with sqlite's online backup (safe while the dev server runs),
+#   loops.sqlite  and the same for loop rating's database, if dev has one
 #   generated/  hard-linked copies. Stash writes generated files to a temp path and
 #   blobs/      renames them into place, and blobs are named by checksum, so a worktree
-#               replacing or deleting a file only touches its own link.
+#   loops-media/  replacing or deleting a file only touches its own link. loops-media is
+#               the loops folder (UI config loopsFolder); the loop generator writes each
+#               scene into a new folder and renames it into place, and only adds clips.
 #   plugins, scrapers, media    shared. Deleting a scene "with file" deletes the real video.
 #
 # The copied config has no username or password, so a worktree never asks for a login.
@@ -104,6 +107,11 @@ source_path() {
 	[[ "$value" == /* ]] && echo "$value" || echo "$SOURCE_DATA/$value"
 }
 
+# source_loops_folder: the source config's loops folder (UI config loopsFolder), or nothing
+source_loops_folder() {
+	python3 -I -c 'import sys, yaml; print(((yaml.safe_load(open(sys.argv[1])) or {}).get("ui") or {}).get("loopsFolder") or "")' "$SOURCE_DATA/config.yml"
+}
+
 # snapshot WT PORT: replace WT/.local with a fresh copy of the source library
 snapshot() {
 	local wt=$1 port=$2 data
@@ -115,11 +123,22 @@ snapshot() {
 	mkdir -p "$data/cache"
 
 	# read-only, or closing the connection checkpoints the source's WAL into its main file
-	sqlite3 -readonly "$(source_path database stash-go.sqlite)" ".backup '$data/stash-go.sqlite'"
+	local db loops
+	db="$(source_path database stash-go.sqlite)"
+	sqlite3 -readonly "$db" ".backup '$data/stash-go.sqlite'"
+	# loop rating's database sits next to stash's (pkg/looprating/db.go); optional
+	[[ -f "$(dirname "$db")/loops.sqlite" ]] &&
+		sqlite3 -readonly "$(dirname "$db")/loops.sqlite" ".backup '$data/loops.sqlite'"
 
-	for dir in generated blobs; do
+	loops="$(source_loops_folder)"
+	for dir in generated blobs loops-media; do
 		local src
-		[[ $dir == blobs ]] && src="$(source_path blobs_path blobs)" || src="$(source_path generated generated)"
+		case $dir in
+		blobs) src="$(source_path blobs_path blobs)" ;;
+		generated) src="$(source_path generated generated)" ;;
+		loops-media) src="$loops" ;;
+		esac
+		[[ -n "$src" && -d "$src" ]] || continue
 		[[ -d "$src" ]] || continue
 		cp -al "$src" "$data/$dir" 2>/dev/null || {
 			echo "    hard links unavailable for $dir, copying instead (slow)"
@@ -136,6 +155,8 @@ snapshot() {
 	set_key "$data/config.yml" scrapers_path "$(source_path scrapers_path scrapers)"
 	set_key "$data/config.yml" port "$port"
 	set_key "$data/config.yml" nobrowser true
+	# its own loops folder, so the loop generator never writes into dev's
+	[[ -n "$loops" ]] && sed -i "/^ui:/,/^[^ ]/ s|^\( *loopsFolder:\).*|\1 $data/loops-media|" "$data/config.yml"
 	# production owns the DLNA port and the network's DLNA discovery
 	sed -i '/^dlna:/,/^[^ ]/ s/^\(    default_enabled:\).*/\1 false/' "$data/config.yml"
 	# no login: stash only asks for one when both username and password are set
