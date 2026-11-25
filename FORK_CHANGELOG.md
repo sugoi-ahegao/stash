@@ -12,6 +12,10 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 - What the fork's features are and how they work: [`docs/codebase/07-this-fork.md`](docs/codebase/07-this-fork.md).
   Why things are the way they are: [`docs/decisions/`](docs/decisions/).
 
+## 2026-11-25
+
+- feat(falcon): a default destination pre-selected for every torrent, and its own generate options for new videos `b6cbcae2e`
+
 ## 2026-11-24
 
 - feat(falcon): torrents from Edge to the Pi, then copied, checked and scanned into the library `90563b45a` ([details](docs/fork-changelog/2026-11-24-exp-falcon.md))
