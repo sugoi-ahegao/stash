@@ -92,20 +92,26 @@
     return node;
   }
 
-  // The destination buttons: "No copy" (chosen at first) and one per
-  // destination. A pick asks the service worker to plan the copy.
-  function addPicks(body, { hash, name, destinations }) {
+  // The destination buttons: "No copy" and one per destination; the planned
+  // default (or "No copy") is chosen at first. A pick asks the service worker to
+  // plan the copy, and calls onPick (so the toast stops timing out).
+  function addPicks(body, { hash, name, destinations, planned }, onPick) {
     body.append(el("div", "ask", "Copy to this PC when it's done?"));
     const picks = el("div", "picks");
     const status = el("div", "status");
     const buttons = [];
-    let chosen = "";
+    let chosen = planned || "";
+    if (chosen) {
+      status.className = "status ok";
+      status.textContent = `Will copy to ${chosen} when done (the default)`;
+    }
     const choices = ["", ...destinations];
     for (const destination of choices) {
       const button = el("button", destination === chosen ? "on" : "", destination || "No copy");
       button.type = "button";
       button.addEventListener("click", async (event) => {
         event.stopPropagation();
+        onPick();
         if (destination === chosen) return;
         for (const b of buttons) b.disabled = true;
         status.className = "status";
@@ -149,8 +155,10 @@
       setTimeout(() => node.remove(), 200);
     };
     if (choice) {
-      // stays until dismissed: a click on the toast itself doesn't close it
-      addPicks(body, toast);
+      // stays until dismissed (a click on the toast itself doesn't close it), or,
+      // with the default planned, until durationMs unless a destination is clicked
+      const timer = durationMs > 0 ? setTimeout(dismiss, durationMs) : 0;
+      addPicks(body, toast, () => clearTimeout(timer));
       const close = el("button", "close", "\u00d7");
       close.type = "button";
       close.title = "Dismiss";

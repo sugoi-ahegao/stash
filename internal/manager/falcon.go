@@ -6,6 +6,7 @@ package manager
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -77,13 +78,59 @@ func (b falconBridge) FFmpegPaths() (string, string) {
 	return ffmpegPath, ffprobePath
 }
 
-func (b falconBridge) Scan(ctx context.Context, paths []string) error {
+// Scan scans the paths. Covers, phashes, previews and sprites come from Falcon's
+// own settings (gen), so they're made for the imported files without turning
+// them on in the Tasks page's options: Stash's scanner re-runs a handler for an
+// unchanged file whose enabled output is missing, so previews on there would
+// generate them across the whole library on the next scan. Everything else
+// (image thumbnails and phashes, clip previews, rescan, ...) is the Tasks
+// page's scan options.
+func (b falconBridge) Scan(ctx context.Context, paths []string, gen falcon.Generate) error {
+	cfg := config.GetInstance()
 	input := ScanMetadataInput{Paths: paths}
-	if defaults := config.GetInstance().GetDefaultScanSettings(); defaults != nil {
-		input.ScanMetadataOptions = *defaults
-	}
+	input.ScanMetadataOptions = falconScanOptions(cfg.GetUIConfiguration(), cfg.GetDefaultScanSettings(), gen)
 	_, err := b.manager.Scan(ctx, input)
 	return err
+}
+
+// falconScanOptions are the Tasks page's scan options (the UI config's
+// taskDefaults.scan, where LibraryTasks.tsx saves them, else the older
+// defaults.scan_task, else none) with Falcon's covers, phashes, previews and
+// sprites in place of the Tasks page's.
+func falconScanOptions(ui map[string]interface{}, fallback *config.ScanMetadataOptions, gen falcon.Generate) config.ScanMetadataOptions {
+	opts := tasksScanOptions(ui, fallback)
+	opts.ScanGenerateCovers = gen.Covers
+	opts.ScanGeneratePhashes = gen.Phashes
+	opts.ScanGeneratePreviews = gen.Previews
+	opts.ScanGenerateSprites = gen.Sprites
+	return opts
+}
+
+// tasksScanOptions decodes the Tasks page's scan options. Each field is decoded
+// on its own, so an unknown or malformed one is skipped without losing the rest.
+func tasksScanOptions(ui map[string]interface{}, fallback *config.ScanMetadataOptions) config.ScanMetadataOptions {
+	taskDefaults, _ := ui["taskDefaults"].(map[string]interface{})
+	scan, ok := taskDefaults["scan"].(map[string]interface{})
+	if !ok {
+		if fallback != nil {
+			return *fallback
+		}
+		return config.ScanMetadataOptions{}
+	}
+	var opts config.ScanMetadataOptions
+	for key, value := range scan {
+		field, err := json.Marshal(map[string]interface{}{key: value})
+		if err != nil {
+			continue
+		}
+		next := opts
+		if err := json.Unmarshal(field, &next); err != nil {
+			logger.Debugf("falcon: ignoring the Tasks page's scan option %s: %v", key, err)
+			continue
+		}
+		opts = next
+	}
+	return opts
 }
 
 func (b falconBridge) LibraryPaths() []string {

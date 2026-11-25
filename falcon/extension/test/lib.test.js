@@ -17,6 +17,7 @@ import {
   badgeFor,
   notificationFor,
   toastFor,
+  TOAST_MS,
   pathToFileUrl,
   pickFilename,
   toBase64,
@@ -209,6 +210,22 @@ test("a toast for a torrent with a hash offers the destinations and stays", () =
   const noHash = toastFor(notificationFor({ result: { name: "x", hash: "", destinations: ["E"] } }));
   assert.equal(noHash.destinations, undefined);
   assert.equal(noHash.durationMs, 5000);
+});
+
+test("a toast for a torrent planned to the default pre-selects it and goes by itself", () => {
+  const toast = toastFor(notificationFor({
+    result: { name: "Show", savePath: "/m", hash: "abc123", destinations: ["E", "F"], planned: "F" },
+  }));
+  assert.equal(toast.planned, "F");
+  assert.deepEqual(toast.destinations, ["E", "F"]);
+  assert.equal(toast.durationMs, TOAST_MS.planned);
+
+  // nothing planned, or a planned name that isn't offered: no pre-selection, it stays
+  const none = toastFor(notificationFor({ result: { name: "x", hash: "a", destinations: ["E"], planned: "" } }));
+  assert.equal(none.planned, "");
+  assert.equal(none.durationMs, 0);
+  const stale = toastFor(notificationFor({ result: { name: "x", hash: "a", destinations: ["E"], planned: "Gone" } }));
+  assert.equal(stale.planned, "");
 });
 
 test("buildPlanRequest puts a plan, or deletes it for no copy", () => {

@@ -18,6 +18,18 @@ type Destination struct {
 	CrossVolume bool `json:"crossVolume"`
 }
 
+// Generate is what Stash's scan of an imported torrent generates for its videos,
+// only for those files.
+type Generate struct {
+	Covers   bool `json:"covers"`
+	Phashes  bool `json:"phashes"`
+	Previews bool `json:"previews"`
+	Sprites  bool `json:"sprites"`
+}
+
+// allGenerate is Generate when it was never set: everything.
+var allGenerate = Generate{Covers: true, Phashes: true, Previews: true, Sprites: true}
+
 // Settings are Falcon's server-side settings. Passwords are write-only through
 // the API (see view and merge).
 type Settings struct {
@@ -46,6 +58,21 @@ type Settings struct {
 	CopyParallel int `json:"copyParallel"`
 
 	Destinations []Destination `json:"destinations"`
+	// DefaultDestination names the destination every torrent that hasn't
+	// finished is planned to unless one is picked for it (plans.go); "" for none.
+	DefaultDestination string `json:"defaultDestination"`
+
+	// Generate is filled on GET; nil (never saved) means allGenerate, and a PUT
+	// without it keeps the stored one.
+	Generate *Generate `json:"generate"`
+}
+
+// generate is what the scan generates: the setting, or everything if unset.
+func (s Settings) generate() Generate {
+	if s.Generate == nil {
+		return allGenerate
+	}
+	return *s.Generate
 }
 
 func DefaultSettings() Settings {
@@ -81,6 +108,8 @@ func (s Settings) view(inLibrary func(string) bool) Settings {
 	s.QbitPassword = ""
 	s.SSHPasswordSet = s.SSHPassword != ""
 	s.SSHPassword = ""
+	generate := s.generate()
+	s.Generate = &generate
 	dests := make([]Destination, len(s.Destinations))
 	for i, d := range s.Destinations {
 		d.InLibrary = inLibrary(d.fixedFinal())
@@ -100,6 +129,9 @@ func (s Settings) merge(in Settings) (Settings, error) {
 	}
 	if in.SSHPassword == "" {
 		out.SSHPassword = s.SSHPassword
+	}
+	if in.Generate == nil {
+		out.Generate = s.Generate
 	}
 	out.SSHHostKey = s.SSHHostKey
 	if in.ResetHostKey || in.SSHHost != s.SSHHost || in.SSHPort != s.SSHPort {
@@ -144,6 +176,11 @@ func (s Settings) merge(in Settings) (Settings, error) {
 		}
 		seen[d.Name] = true
 		out.Destinations[i] = d
+	}
+	// a default that names no destination (it was deleted) means no default
+	out.DefaultDestination = strings.TrimSpace(out.DefaultDestination)
+	if !seen[out.DefaultDestination] {
+		out.DefaultDestination = ""
 	}
 	return out, nil
 }

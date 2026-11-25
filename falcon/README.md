@@ -29,9 +29,11 @@ Add one torrent to qBittorrent, saved under `<savePathBase>/<YYYY-MM-DD>` (today
   "startStopped": true }               // optional; omitted = the server default
 ```
 → `200 {"name": "…", "savePath": "/media/pranav/Seagate/torrents/2026-11-24", "startStopped": true,
-"hash": "<infohash, lower-case hex; \"\" if unreadable>", "destinations": ["E", "F"]}`
+"hash": "<infohash, lower-case hex; \"\" if unreadable>", "destinations": ["E", "F"], "planned": "E"}`
 
-`destinations` are what a copy can be planned to (empty when `hash` is "").
+`destinations` are what a copy can be planned to (empty when `hash` is ""). `planned` is
+the default destination the torrent was planned to on the spot, or "" (no default set,
+no hash, or it already had a plan or a copy).
 
 ### `GET /falcon/api/torrents`
 Every torrent from the last poll (every `pollSeconds`): unfinished first (newest added
@@ -51,11 +53,19 @@ planned copy, if any.
                                                // "gone": a copy whose torrent left
       "progress": 0.42, "finished": false,
       "copy": null | Copy,
-      "plan": null | {"destination": "E", "note": ""} } ] }
+      "plan": null | {"destination": "E", "note": "", "source": "picked"} } ] }
 ```
 
 A plan with `destination: ""` was cleared by Falcon; `note` says why (its destination
 was removed from settings). It shows until it's set again or cleared.
+
+`source` is `picked` (by hand), `default` (the default destination) or `none` ("No copy"
+picked while a default is set; `destination` is "" and it stops the default coming back).
+With `defaultDestination` set, each poll plans it for every listed torrent that hasn't
+finished and has no plan or copy, including ones already downloading when it was set.
+Torrents that had finished are never planned by it, so setting a default doesn't copy
+the backlog. `default` plans follow the setting: re-pointed when it changes (a rename),
+dropped when it's unset or its destination deleted. A pick replaces one.
 ```
 
 `Copy`:
@@ -86,7 +96,14 @@ destination.
 **The runner.** Copies don't use Stash's job queue (one job at a time, so copies and
 scans held each other up). At most `copyParallel` copies run at once, each doing copy →
 verify → video check → move; the rest wait in FIFO order. Only the final scan of the
-moved path is a Stash scan job. A server restart leaves unfinished copies `paused`.
+moved path is a Stash scan job. It generates covers, phashes, previews and sprites as
+Falcon's `generate` setting says (all on unless changed), for just the imported files.
+Everything else (image thumbnails and phashes, clip previews, rescan) comes from the scan
+options saved on Stash's Tasks page (UI config `taskDefaults.scan`, else
+`defaults.scan_task`). The four aren't taken from there on purpose: Stash's scanner
+re-runs an unchanged file's handlers when an enabled output is missing, so previews on
+there would generate previews for the whole library. A server restart leaves unfinished
+copies `paused`.
 
 ### `PUT /falcon/api/torrents/{hash}/plan`
 `{"destination": "E", "name": "optional, for the page until qBittorrent lists it"}` →
@@ -96,7 +113,8 @@ planned copies as torrents finish, then drops the plan, so a torrent is copied o
 400 if the destination doesn't exist or the torrent was already copied.
 
 ### `DELETE /falcon/api/torrents/{hash}/plan`
-Clears a plan. → `204`
+Clears a plan ("No copy"). With a default destination set it leaves a `none` plan instead,
+so the default isn't planned again. → `204`
 
 ### After the copy: verify, then the video check
 A finished SFTP copy is **verified** (status `verifying`): each staged file's size, and
@@ -148,7 +166,12 @@ Forgets a copy that isn't running (the files stay). → `204`
     { "name": "E drive", "staging": "E:\\sys.tmp\\Falcon\\staging",
       "final": "E:\\sys.tmp\\Falcon\\library",
       "inLibrary": true,       // read-only: final is inside a Stash library path
-      "crossVolume": false } ] } // read-only: staging and final are on different drives
+      "crossVolume": false } ],  // read-only: staging and final are on different drives
+  "defaultDestination": "E drive", // planned for every torrent unless one is picked; ""
+                               // for none. A name no destination has is saved as ""
+  "generate": {"covers": true, "phashes": true, "previews": true, "sprites": true} }
+                               // what the scan makes for imported videos; all true until
+                               // saved; a PUT without it keeps the stored one
 ```
 `final` may contain `<date>`: the day (YYYY-MM-DD, this PC's time) the torrent was added to
 qBittorrent (`added_on`). It's filled in when a copy is first aimed at the destination, so

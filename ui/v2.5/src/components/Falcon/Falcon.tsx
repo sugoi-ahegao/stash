@@ -186,7 +186,8 @@ const DownloadProgress: React.FC<{ torrent: ITorrent }> = ({ torrent }) => {
 };
 
 // the planned copy of a torrent that hasn't finished: a select that sets it ("No copy"
-// clears it), what it will do, and Clear (or Dismiss, for a plan the server cleared)
+// clears it), what it will do, and Clear (or Dismiss, for a plan the server cleared).
+// The default destination arrives as a plan with source "default".
 const PlanControls: React.FC<{
   torrent: ITorrent;
   destinations: string[];
@@ -215,6 +216,9 @@ const PlanControls: React.FC<{
       {planned && (
         <div className="text-info falcon-plan-text">
           Will copy to {planned} when done
+          {plan?.source === "default" && (
+            <span className="text-muted"> (the default)</span>
+          )}
         </div>
       )}
       <div className="falcon-actions">
@@ -233,7 +237,7 @@ const PlanControls: React.FC<{
             </option>
           ))}
         </Form.Control>
-        {plan && (
+        {plan && plan.source !== "none" && (
           <Button
             size="sm"
             variant="secondary"

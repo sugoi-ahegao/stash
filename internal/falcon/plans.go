@@ -4,6 +4,13 @@ package falcon
 // extension's toast) or on the page, before it finishes. The poller starts the
 // copy when qBittorrent says it has finished; the plan is then removed, so a
 // torrent is copied once. Plans live in falcon.sqlite and survive restarts.
+//
+// The default destination (Settings.DefaultDestination) is a plan too: each poll
+// gives every listed torrent that hasn't finished, and has no plan and no copy,
+// a PlanDefault plan. Those follow the setting (re-pointed when it changes, removed
+// when it's unset). A pick replaces one; "No copy" leaves a PlanNone plan so the
+// default doesn't come back. Torrents that had finished before the default was
+// set are never planned by it.
 
 import (
 	"context"
@@ -46,7 +53,7 @@ func (s *Service) SetPlan(ctx context.Context, hash, name, destination string) (
 	if t, ok := s.torrent(hash); ok && name == "" {
 		name = t.Name
 	}
-	if err := s.store.PutPlan(ctx, &Plan{Hash: hash, Name: name, Destination: destination}); err != nil {
+	if err := s.store.PutPlan(ctx, &Plan{Hash: hash, Name: name, Destination: destination, Source: PlanPicked}); err != nil {
 		return PlanResult{}, err
 	}
 	if err := s.applyPlans(ctx); err != nil {
@@ -55,9 +62,86 @@ func (s *Service) SetPlan(ctx context.Context, hash, name, destination string) (
 	return s.planResult(ctx, hash)
 }
 
-// ClearPlan removes a torrent's plan.
+// ClearPlan removes a torrent's plan: "No copy". With a default destination set
+// it leaves a PlanNone plan, so the default isn't planned again.
 func (s *Service) ClearPlan(ctx context.Context, hash string) error {
-	return s.store.DeletePlan(ctx, strings.ToLower(hash))
+	hash = strings.ToLower(hash)
+	settings, err := s.settings(ctx)
+	if err != nil {
+		return err
+	}
+	if settings.DefaultDestination == "" {
+		return s.store.DeletePlan(ctx, hash)
+	}
+	return s.store.PutPlan(ctx, &Plan{Hash: hash, Source: PlanNone})
+}
+
+// planDefault gives a torrent just added the default destination, if one is set
+// and it has no plan or copy yet; it returns the destination planned, or "".
+func (s *Service) planDefault(ctx context.Context, settings Settings, hash, name string) (string, error) {
+	if settings.DefaultDestination == "" || hash == "" {
+		return "", nil
+	}
+	if p, err := s.store.Plan(ctx, hash); err != nil || p != nil {
+		if p != nil && p.Destination != "" {
+			return p.Destination, err
+		}
+		return "", err
+	}
+	if c, err := s.store.Copy(ctx, hash); err != nil || c != nil {
+		return "", err
+	}
+	err := s.store.PutPlan(ctx, &Plan{Hash: hash, Name: name, Destination: settings.DefaultDestination, Source: PlanDefault})
+	if err != nil {
+		return "", err
+	}
+	return settings.DefaultDestination, nil
+}
+
+// syncDefaultPlans re-points PlanDefault plans at the current default (or drops
+// them if there's none), and plans the default for every listed torrent that
+// hasn't finished and has no plan or copy.
+func (s *Service) syncDefaultPlans(ctx context.Context, settings Settings) error {
+	plans, err := s.store.Plans(ctx)
+	if err != nil {
+		return err
+	}
+	planned := map[string]bool{}
+	for i := range plans {
+		p := &plans[i]
+		planned[p.Hash] = true
+		if p.Source != PlanDefault || p.Destination == settings.DefaultDestination {
+			continue
+		}
+		if settings.DefaultDestination == "" {
+			if err := s.store.DeletePlan(ctx, p.Hash); err != nil {
+				return err
+			}
+			continue
+		}
+		p.Destination = settings.DefaultDestination
+		p.Note = ""
+		if err := s.store.PutPlan(ctx, p); err != nil {
+			return err
+		}
+	}
+	if settings.DefaultDestination == "" {
+		return nil
+	}
+	s.mu.Lock()
+	var waiting []Torrent
+	for _, t := range s.torrents {
+		if !t.Finished && !planned[t.Hash] {
+			waiting = append(waiting, t)
+		}
+	}
+	s.mu.Unlock()
+	for _, t := range waiting {
+		if _, err := s.planDefault(ctx, settings, t.Hash, t.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) planResult(ctx context.Context, hash string) (PlanResult, error) {
@@ -78,14 +162,14 @@ func (s *Service) planResult(ctx context.Context, hash string) (PlanResult, erro
 // applyPlans clears plans whose destination is gone, and starts the copy for
 // each planned torrent the last poll saw finished.
 func (s *Service) applyPlans(ctx context.Context) error {
-	plans, err := s.store.Plans(ctx)
+	settings, err := s.settings(ctx)
 	if err != nil {
 		return err
 	}
-	if len(plans) == 0 {
-		return nil
+	if err := s.syncDefaultPlans(ctx, settings); err != nil {
+		return err
 	}
-	settings, err := s.settings(ctx)
+	plans, err := s.store.Plans(ctx)
 	if err != nil {
 		return err
 	}

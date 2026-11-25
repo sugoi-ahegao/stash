@@ -24,8 +24,9 @@ import (
 type Stash interface {
 	// FFmpegPaths are Stash's own ffmpeg and ffprobe; "" when it has none.
 	FFmpegPaths() (ffmpeg, ffprobe string)
-	// Scan starts a Stash scan of just these paths.
-	Scan(ctx context.Context, paths []string) error
+	// Scan starts a Stash scan of just these paths, generating what gen says
+	// for the videos in them.
+	Scan(ctx context.Context, paths []string, gen Generate) error
 	// LibraryPaths are Stash's library folders.
 	LibraryPaths() []string
 }
@@ -119,6 +120,8 @@ type AddResult struct {
 	Hash string `json:"hash"`
 	// Destinations are the names a copy can be planned to.
 	Destinations []string `json:"destinations"`
+	// Planned is the destination it's already planned to (the default), or "".
+	Planned string `json:"planned"`
 }
 
 // Add sends one torrent to qBittorrent, saved under a folder for today's date.
@@ -166,8 +169,12 @@ func (s *Service) Add(ctx context.Context, in AddInput) (AddResult, error) {
 			destinations = append(destinations, d.Name)
 		}
 	}
+	planned, err := s.planDefault(ctx, settings, hash, name)
+	if err != nil {
+		logger.Warnf("falcon: planning the default destination for %q: %v", name, err)
+	}
 	return AddResult{Name: name, SavePath: savePath, StartStopped: stopped, Hash: hash,
-		Destinations: destinations}, nil
+		Destinations: destinations, Planned: planned}, nil
 }
 
 // --- polling
@@ -282,6 +289,9 @@ func (s *Service) Torrents(ctx context.Context) (TorrentList, error) {
 	s.mu.Unlock()
 
 	for hash, p := range planOf {
+		if p.Source == PlanNone {
+			continue
+		}
 		list.Torrents = append(list.Torrents, TorrentView{
 			Torrent: Torrent{Hash: hash, Name: p.Name, AddedOn: p.CreatedAt, State: "waiting"},
 			Copy:    byHash[hash],
@@ -662,7 +672,11 @@ func (s *Service) finish(ctx context.Context, c *Copy) error {
 	}
 	logger.Infof("falcon: copied %q to %s", c.Name, c.FinalPath)
 
-	if err := s.stash.Scan(ctx, []string{c.FinalPath}); err != nil {
+	gen := allGenerate
+	if settings, err := s.settings(ctx); err == nil {
+		gen = settings.generate()
+	}
+	if err := s.stash.Scan(ctx, []string{c.FinalPath}, gen); err != nil {
 		c.Error = "copied, but the scan didn't start: " + err.Error()
 		_ = s.store.PutCopy(ctx, c)
 	}

@@ -1026,7 +1026,13 @@ This section is the map.
   `scripts/video-check`), `plans.go` (copies picked before a torrent finishes),
   `sweep.go`, `destination.go`, `settings.go`, `store.go`, `handler.go`.
 - **Wiring:** `internal/manager/falcon.go` opens `falcon.sqlite`, starts the service and
-  gives it Stash's scan, library paths and ffmpeg. `internal/api/server.go` mounts
+  gives it Stash's scan, library paths and ffmpeg. The scan generates covers, phashes,
+  previews and sprites from Falcon's own `generate` setting (all on by default,
+  "Generate for new videos" on its settings page) for just the imported files; the rest of
+  its options are the Tasks page's (`falconScanOptions`: UI config `taskDefaults.scan`,
+  else `defaults.scan_task`). Not the Tasks page's four: Stash's scanner re-runs an
+  unchanged file's handlers when an enabled output is missing (`pkg/file/scan.go`,
+  `isHandlerRequired`), so previews on there means previews for the whole library. `internal/api/server.go` mounts
   `/falcon/api` behind Stash's login, which leaves `/falcon` to the UI.
 - **UI** (`ui/v2.5/src/components/Falcon/`): the page, its settings and a fetch client
   (`api.ts`). No GraphQL.
@@ -1034,8 +1040,12 @@ This section is the map.
   `<date>`, the day the torrent was added to qBittorrent, matching the Pi's dated folders.
   The move is a rename, so both must be on one drive, and final must be inside a Stash
   library for the scan to import anything. The settings page warns about both.
-- **Nothing copies on its own.** A copy starts from a click, or from a destination picked
-  beforehand (on the page or in the extension's toast).
+- **Nothing copies on its own** unless a default destination is set. A copy starts from a
+  click, or from a destination planned beforehand: picked on the page or in the
+  extension's toast, or the default (`defaultDestination`), which `plans.go` plans for
+  every torrent that hasn't finished and has no plan (never for ones already finished,
+  so setting it doesn't copy the backlog). Default plans (`source: "default"`) follow the
+  setting; "No copy" with a default set leaves a `none` plan so it doesn't come back.
 - **A check that fails stays in staging.** A hash mismatch deletes that file so a retry
   copies it again; a video that doesn't decode waits for Move anyway or Delete staged
   copy.

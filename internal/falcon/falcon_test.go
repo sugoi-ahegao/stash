@@ -231,15 +231,17 @@ func (f *fakeQbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // fakeStash runs jobs right away on a goroutine.
 type fakeStash struct {
-	mu      sync.Mutex
-	scanned []string
-	libs    []string
+	mu        sync.Mutex
+	scanned   []string
+	generated []Generate
+	libs      []string
 }
 
-func (f *fakeStash) Scan(_ context.Context, paths []string) error {
+func (f *fakeStash) Scan(_ context.Context, paths []string, gen Generate) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.scanned = append(f.scanned, paths...)
+	f.generated = append(f.generated, gen)
 	return nil
 }
 
@@ -1414,4 +1416,140 @@ func TestRestartLeavesUnfinishedCopiesPausedAndResumable(t *testing.T) {
 	g.let("r1.mp4")
 	env.service.release()
 	env.service.waitIdle()
+}
+
+func (e *testEnv) setDefault(t *testing.T, name string, dests ...Destination) {
+	t.Helper()
+	settings, _ := e.service.SettingsView(context.Background())
+	if dests != nil {
+		settings.Destinations = dests
+	}
+	settings.DefaultDestination = name
+	if _, err := e.service.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.service.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDefaultDestinationPlansWaitingTorrentsOnly(t *testing.T) {
+	env := newTestEnv(t)
+	other := Destination{Name: "Other", Staging: env.dest.Staging + "2", Final: env.dest.Final + "2"}
+	env.finished(t, "old", "old.mp4", map[string][]byte{"old.mp4": []byte("old")})
+	env.finished(t, "dl", "dl.mp4", map[string][]byte{"dl.mp4": pattern(2000, 7)})
+	env.setProgress(t, "dl", 0.3)
+
+	env.setDefault(t, "E drive", env.dest, other)
+	if tv := env.view(t, "dl"); tv.Plan == nil || tv.Plan.Destination != "E drive" || tv.Plan.Source != PlanDefault {
+		t.Fatalf("downloading torrent's plan: %+v", tv.Plan)
+	}
+	if tv := env.view(t, "old"); tv.Plan != nil || tv.Copy != nil {
+		t.Fatalf("a torrent finished before the default was set got %+v %+v", tv.Plan, tv.Copy)
+	}
+
+	// a torrent added through the extension is planned at once, and says so
+	var added AddResult
+	env.call(t, "POST", "/add", map[string]any{
+		"magnet": "magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=x"}, &added)
+	if added.Planned != "E drive" {
+		t.Fatalf("add result: %+v", added)
+	}
+	addedHash := added.Hash
+
+	// a pick overrides the default and doesn't follow it
+	env.call(t, "PUT", "/torrents/"+addedHash+"/plan", map[string]string{"destination": "Other"}, nil)
+
+	// the default moves: default plans follow (a rename is the same thing)
+	renamed := env.dest
+	renamed.Name = "Rescue"
+	env.setDefault(t, "Rescue", renamed, other)
+	if tv := env.view(t, "dl"); tv.Plan == nil || tv.Plan.Destination != "Rescue" || tv.Plan.Note != "" {
+		t.Fatalf("default plan after a rename: %+v", tv.Plan)
+	}
+	if p, _ := env.service.store.Plan(context.Background(), addedHash); p == nil || p.Destination != "Other" || p.Source != PlanPicked {
+		t.Fatalf("picked plan: %+v", p)
+	}
+
+	// it copies when done, exactly like a pick
+	env.setProgress(t, "dl", 1)
+	env.service.waitIdle()
+	if c := env.copyOf(t, "dl"); c == nil || c.Status != StatusDone || c.Destination != "Rescue" {
+		t.Fatalf("copy: %+v", c)
+	}
+
+	// deleting the default destination unsets the default and drops its plans
+	env.qbit.torrents = append(env.qbit.torrents, qbitTorrent{Hash: "dl2", Name: "dl2", Progress: 0.1})
+	env.setDefault(t, "Rescue")
+	if tv := env.view(t, "dl2"); tv.Plan == nil || tv.Plan.Destination != "Rescue" {
+		t.Fatalf("dl2: %+v", tv.Plan)
+	}
+	env.setDefault(t, "Rescue", other)
+	settings, _ := env.service.SettingsView(context.Background())
+	if settings.DefaultDestination != "" {
+		t.Errorf("default after deleting it: %q", settings.DefaultDestination)
+	}
+	if tv := env.view(t, "dl2"); tv.Plan != nil {
+		t.Errorf("default plan kept after its destination went: %+v", tv.Plan)
+	}
+}
+
+func TestNoCopyKeepsTheDefaultOff(t *testing.T) {
+	env := newTestEnv(t)
+	env.qbit.torrents = append(env.qbit.torrents, qbitTorrent{Hash: "h7", Name: "h7", Progress: 0.2})
+	env.setDefault(t, "E drive")
+	if status := env.call(t, "DELETE", "/torrents/h7/plan", nil, nil); status != 204 {
+		t.Fatalf("clear: %d", status)
+	}
+	_ = env.service.Poll(context.Background())
+	tv := env.view(t, "h7")
+	if tv.Plan == nil || tv.Plan.Source != PlanNone || tv.Plan.Destination != "" {
+		t.Fatalf("after No copy: %+v", tv.Plan)
+	}
+	env.setProgress(t, "h7", 1)
+	env.service.waitIdle()
+	if c := env.copyOf(t, "h7"); c != nil {
+		t.Fatalf("copied after No copy: %+v", c)
+	}
+
+	// without a default, No copy just removes the plan (as before)
+	env.qbit.torrents = append(env.qbit.torrents, qbitTorrent{Hash: "h8", Name: "h8", Progress: 0.2})
+	env.setDefault(t, "")
+	env.call(t, "PUT", "/torrents/h8/plan", map[string]string{"destination": "E drive"}, nil)
+	env.call(t, "DELETE", "/torrents/h8/plan", nil, nil)
+	if p, _ := env.service.store.Plan(context.Background(), "h8"); p != nil {
+		t.Errorf("plan kept without a default: %+v", p)
+	}
+}
+
+func TestGenerateDefaultsToAllAndReachesTheScan(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	settings, _ := env.service.SettingsView(ctx)
+	if settings.Generate == nil || *settings.Generate != allGenerate {
+		t.Fatalf("never-set generate: %+v", settings.Generate)
+	}
+
+	// a PUT without generate keeps it; one with it replaces it
+	settings.Generate = nil
+	if _, err := env.service.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	settings.Generate = &Generate{Covers: true, Phashes: true, Sprites: true}
+	saved, err := env.service.SaveSettings(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Generate == nil || saved.Generate.Previews || !saved.Generate.Sprites {
+		t.Fatalf("saved generate: %+v", saved.Generate)
+	}
+
+	env.finished(t, "g1", "gen.mp4", map[string][]byte{"gen.mp4": []byte("data")})
+	env.call(t, "POST", "/torrents/g1/copy", map[string]string{"destination": "E drive"}, nil)
+	env.service.waitIdle()
+	env.stash.mu.Lock()
+	defer env.stash.mu.Unlock()
+	if len(env.stash.generated) != 1 || env.stash.generated[0] != *saved.Generate {
+		t.Fatalf("scan got %+v", env.stash.generated)
+	}
 }

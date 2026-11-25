@@ -182,15 +182,21 @@ export function notificationFor({ result, error, magnet, filename }) {
     note.hash = result.hash;
     note.name = name;
     note.destinations = result.destinations.map(String);
+    // the default destination, already planned by the server
+    if (result.planned && note.destinations.includes(String(result.planned))) {
+      note.planned = String(result.planned);
+    }
   }
   return note;
 }
 
 // How long a toast stays: errors stay longer (and any toast goes on a click).
-export const TOAST_MS = { ok: 5000, error: 20000 };
+export const TOAST_MS = { ok: 5000, error: 20000, planned: 15000 };
 
 // The message the service worker sends to a tab's content script. A toast
-// offering destinations stays (durationMs 0) until a pick or a dismiss.
+// offering destinations stays (durationMs 0) until a pick or a dismiss, unless the
+// default is already planned: then nothing needs picking, and it goes by itself
+// (after TOAST_MS.planned, or never once a destination is clicked).
 export function toastFor(note) {
   const level = note?.level === "error" ? "error" : "ok";
   const toast = {
@@ -204,7 +210,8 @@ export function toastFor(note) {
     toast.hash = note.hash;
     toast.name = note.name ?? "";
     toast.destinations = note.destinations;
-    toast.durationMs = 0;
+    toast.planned = note.planned ?? "";
+    toast.durationMs = toast.planned ? TOAST_MS.planned : 0;
   }
   return toast;
 }

@@ -47,10 +47,13 @@ export interface ITorrent {
   plan: IPlan | null;
 }
 
-// destination "" means the server cleared the plan; note says why
+// destination "" means the server cleared the plan (note says why), or "No copy"
+// was picked while a default is set (source "none")
 export interface IPlan {
   destination: string;
   note: string;
+  // picked: chosen by hand; default: the default destination; none: "No copy"
+  source: "picked" | "default" | "none";
 }
 
 export interface IPlanResult {
@@ -95,6 +98,17 @@ export interface ISettings {
   sshHostKey: string; // read-only
   resetHostKey?: boolean; // PUT only: forget the pinned host key
   destinations: IDestination[];
+  // the destination every torrent is planned to unless one is picked; "" for none
+  defaultDestination: string;
+  // generated for the videos of each imported torrent; the server fills it on GET
+  generate?: IGenerate;
+}
+
+export interface IGenerate {
+  covers: boolean;
+  phashes: boolean;
+  previews: boolean;
+  sprites: boolean;
 }
 
 export interface IReportFile {

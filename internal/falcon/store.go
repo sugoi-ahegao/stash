@@ -70,6 +70,7 @@ var schema = []string{
 		checked_at DATETIME NOT NULL,
 		PRIMARY KEY (hash, rel_path)
 	);`,
+	`ALTER TABLE plans ADD COLUMN source TEXT NOT NULL DEFAULT 'picked';`,
 }
 
 // Copy statuses.
@@ -117,14 +118,23 @@ type Copy struct {
 	UpdatedAt time.Time `json:"updatedAt" db:"updated_at"`
 }
 
+// Plan sources: picked by Pranav, the default destination (plans.go), or "No
+// copy" picked while a default is set, which keeps the default off that torrent.
+const (
+	PlanPicked  = "picked"
+	PlanDefault = "default"
+	PlanNone    = "none"
+)
+
 // Plan is where a torrent will be copied when it finishes. Destination is ""
 // once Falcon cleared the plan (its destination was removed), with Note saying
-// why, so the page can show it.
+// why, so the page can show it, and for a PlanNone plan.
 type Plan struct {
 	Hash        string    `json:"-" db:"hash"`
 	Name        string    `json:"-" db:"name"`
 	Destination string    `json:"destination" db:"destination"`
 	Note        string    `json:"note" db:"note"`
+	Source      string    `json:"source" db:"source"`
 	CreatedAt   time.Time `json:"-" db:"created_at"`
 }
 
@@ -264,13 +274,13 @@ func (s *Store) PauseUnfinished(ctx context.Context) error {
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	var plans []Plan
 	err := s.db.SelectContext(ctx, &plans,
-		"SELECT hash, name, destination, note, created_at FROM plans ORDER BY created_at DESC")
+		"SELECT hash, name, destination, note, source, created_at FROM plans ORDER BY created_at DESC")
 	return plans, err
 }
 
 func (s *Store) Plan(ctx context.Context, hash string) (*Plan, error) {
 	var p Plan
-	err := s.db.GetContext(ctx, &p, "SELECT hash, name, destination, note, created_at FROM plans WHERE hash = ?", hash)
+	err := s.db.GetContext(ctx, &p, "SELECT hash, name, destination, note, source, created_at FROM plans WHERE hash = ?", hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -285,9 +295,13 @@ func (s *Store) PutPlan(ctx context.Context, p *Plan) error {
 	if p.CreatedAt.IsZero() {
 		p.CreatedAt = time.Now().UTC()
 	}
-	_, err := s.db.NamedExecContext(ctx, `INSERT INTO plans (hash, name, destination, note, created_at)
-		VALUES (:hash, :name, :destination, :note, :created_at)
+	if p.Source == "" {
+		p.Source = PlanPicked
+	}
+	_, err := s.db.NamedExecContext(ctx, `INSERT INTO plans (hash, name, destination, note, source, created_at)
+		VALUES (:hash, :name, :destination, :note, :source, :created_at)
 		ON CONFLICT (hash) DO UPDATE SET destination = excluded.destination, note = excluded.note,
+		 source = excluded.source,
 		 name = CASE WHEN excluded.name != '' THEN excluded.name ELSE plans.name END`, p)
 	return err
 }

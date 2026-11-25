@@ -7,6 +7,7 @@ import { Icon } from "src/components/Shared/Icon";
 import {
   FalconAPI,
   IDestination,
+  IGenerate,
   ISettings,
   ITestResult,
   VideoCheck,
@@ -16,6 +17,20 @@ interface IProps {
   settings: ISettings;
   onSaved: () => void;
 }
+
+const allGenerate: IGenerate = {
+  covers: true,
+  phashes: true,
+  previews: true,
+  sprites: true,
+};
+
+const generateOptions: [keyof IGenerate, string][] = [
+  ["covers", "Covers"],
+  ["phashes", "Phashes"],
+  ["previews", "Previews"],
+  ["sprites", "Sprites"],
+];
 
 const emptyDestination: IDestination = { name: "", staging: "", final: "" };
 
@@ -111,10 +126,36 @@ export const FalconSettings: React.FC<IProps> = ({ settings, onSaved }) => {
   }
 
   function setDestination(i: number, patch: Partial<IDestination>) {
-    set(
-      "destinations",
-      draft.destinations.map((d, j) => (j === i ? { ...d, ...patch } : d))
-    );
+    setSaved(false);
+    setDraft((d) => {
+      const old = d.destinations[i];
+      // renaming the default keeps it the default
+      const renamedDefault =
+        patch.name !== undefined &&
+        old.name !== "" &&
+        old.name === d.defaultDestination;
+      return {
+        ...d,
+        destinations: d.destinations.map((x, j) =>
+          j === i ? { ...x, ...patch } : x
+        ),
+        defaultDestination: renamedDefault
+          ? (patch.name ?? "")
+          : d.defaultDestination,
+      };
+    });
+  }
+
+  function removeDestination(i: number) {
+    setSaved(false);
+    setDraft((d) => ({
+      ...d,
+      destinations: d.destinations.filter((_, j) => j !== i),
+      defaultDestination:
+        d.destinations[i].name === d.defaultDestination
+          ? ""
+          : d.defaultDestination,
+    }));
   }
 
   async function save(body: ISettings) {
@@ -135,6 +176,7 @@ export const FalconSettings: React.FC<IProps> = ({ settings, onSaved }) => {
     e.preventDefault();
     save({
       ...draft,
+      defaultDestination: (draft.defaultDestination ?? "").trim(),
       destinations: draft.destinations.map(({ name, staging, final }) => ({
         name: name.trim(),
         staging: staging.trim(),
@@ -355,10 +397,35 @@ export const FalconSettings: React.FC<IProps> = ({ settings, onSaved }) => {
         )}
       </Form.Group>
 
+      <h5>Generate for new videos</h5>
+      <p className="text-muted">
+        What Stash&apos;s scan makes for the videos of each imported torrent,
+        and only for those, whatever the Tasks page&apos;s scan options say.
+      </p>
+      <Form.Group className="falcon-generate">
+        {generateOptions.map(([key, label]) => (
+          <Form.Check
+            inline
+            key={key}
+            id={`falcon-generate-${key}`}
+            label={label}
+            checked={(draft.generate ?? allGenerate)[key]}
+            onChange={(e) =>
+              set("generate", {
+                ...(draft.generate ?? allGenerate),
+                [key]: e.target.checked,
+              })
+            }
+          />
+        ))}
+      </Form.Group>
+
       <h5>Destinations</h5>
       <p className="text-muted">
         Copies go to the staging folder, then move to the final folder, which
-        Stash then scans. Both folders must be on the same drive.
+        Stash then scans. Both folders must be on the same drive. The default is
+        pre-selected for every torrent that hasn&apos;t finished; pick another,
+        or No copy, on the page or in the extension&apos;s toast.
       </p>
       {draft.destinations.map((d, i) => (
         <div className="falcon-destination" key={i}>
@@ -385,18 +452,23 @@ export const FalconSettings: React.FC<IProps> = ({ settings, onSaved }) => {
                 onChange={(v) => setDestination(i, { final: v })}
                 help={<FinalHelp destination={d} />}
               />
+              <Form.Check
+                id={`falcon-default-${i}`}
+                className="falcon-destination-default"
+                label="Default for every torrent"
+                checked={d.name !== "" && d.name === draft.defaultDestination}
+                disabled={d.name.trim() === ""}
+                onChange={(e) =>
+                  set("defaultDestination", e.target.checked ? d.name : "")
+                }
+              />
             </Col>
             <Col md={1} className="falcon-destination-remove">
               <Button
                 variant="danger"
                 size="sm"
                 title="Remove destination"
-                onClick={() =>
-                  set(
-                    "destinations",
-                    draft.destinations.filter((_, j) => j !== i)
-                  )
-                }
+                onClick={() => removeDestination(i)}
               >
                 <Icon icon={faTrash} />
               </Button>
