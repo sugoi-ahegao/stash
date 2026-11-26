@@ -330,15 +330,26 @@ the checkout's two ports to WSL and let them through its firewall:
 
 ```bash
 scripts/phone            # forward this checkout's UI and server ports; prints http://<pc>:<ui port>
-scripts/phone off        # stop forwarding them, remove the firewall rule
-scripts/phone ls         # what Windows forwards now
+scripts/phone off        # stop forwarding them, remove their firewall rule
+scripts/phone off --all  # remove every forward into WSL and every "stash phone*" firewall rule
+scripts/phone ls         # what Windows forwards and allows now
 ```
 
 Each `on`/`off` shows one Windows admin (UAC) prompt: it runs `netsh interface portproxy`
-and adds a firewall rule named `stash phone <ui>-<server>` (Private networks only). Both
-ports are needed because the UI calls the backend on its own port. WSL's address changes
-when it restarts, so run `scripts/phone` again after a reboot or `wsl --shutdown`. Vite
-already listens on every interface (`scripts/dev ui` passes `--host`).
+and adds a firewall rule named `stash phone <ui>-<server>`. Both ports are needed because
+the UI calls the backend on its own port. WSL's address changes when it restarts, so run
+`scripts/phone` again after a reboot or `wsl --shutdown`. Vite already listens on every
+interface (`scripts/dev ui` passes `--host`). WSL stays in its default NAT networking mode.
+
+- **The rule covers Private networks only**, because dev stash has no login. If Windows
+  classes the home Wi-Fi (or Ethernet) as Public, the script prints the fix, for an admin
+  PowerShell: `Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private`.
+- The URL it prints is the address of the connected Wi-Fi or Ethernet adapter, never a
+  VPN's. A connected VPN can still block LAN access (NordVPN: "Invisibility on LAN").
+- `off --all` is the cleanup for stale or hand-made entries. "Into WSL" means any forward
+  to a 172.16.0.0/12 address, so it also stops other checkouts' forwards.
+- It refuses :9999 (production) and :11434 (Ollama on Windows, which WSL reaches directly),
+  and `off --all` leaves a forward on :11434 alone.
 
 ## Squashing
 
