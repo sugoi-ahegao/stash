@@ -12,6 +12,10 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 - What the fork's features are and how they work: [`docs/codebase/07-this-fork.md`](docs/codebase/07-this-fork.md).
   Why things are the way they are: [`docs/decisions/`](docs/decisions/).
 
+## 2026-11-26
+
+- feat(scripts): phone off --all, network-profile and VPN hints (untested) `843a00f31`
+
 ## 2026-11-25
 
 - feat(falcon): identify the scenes each import's scan made `5d3f3b788`
