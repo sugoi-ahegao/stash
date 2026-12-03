@@ -60,6 +60,17 @@
     padding: 0.75rem 0;
   }
 
+  // the one a /falcon?hash=… link points at
+  .falcon-torrent.focused {
+    background-color: rgba($primary, 0.14);
+    border-radius: 0.4rem;
+    box-shadow:
+      0 0 0 1px $primary,
+      0 0 18px rgba($primary, 0.35);
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
   .falcon-torrent-info {
     flex: 1 1 20rem;
     min-width: 0;

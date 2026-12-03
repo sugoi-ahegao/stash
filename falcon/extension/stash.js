@@ -1,8 +1,9 @@
-// Settings in chrome.storage.local and the two calls to Stash. Shared by the
-// service worker and the popup.
+// Settings in chrome.storage.local and the calls to Stash. Shared by the
+// service worker, the panel and the bench page.
 import { DEFAULT_STASH_URL, buildAddRequest, buildDefaultsRequest, buildPlanRequest, errorMessage } from "./lib.js";
+import { matchRequest } from "./match.js";
 
-// startStoppedOverride: true or false when set in the popup, absent otherwise.
+// startStoppedOverride: true or false when set in the panel, absent otherwise.
 export async function getSettings() {
   const stored = await chrome.storage.local.get(["stashUrl", "apiKey", "startStoppedOverride"]);
   return {
@@ -41,3 +42,14 @@ export function addTorrent(settings, payload) {
 export function planCopy(settings, plan) {
   return call(buildPlanRequest(settings, plan));
 }
+
+// "Do I already have this?" and its test bench (match.js).
+export const stashMatch = (settings) => ({
+  search: (query) => call(matchRequest(settings, "POST", "", { query })),
+  bench: (generated) => call(matchRequest(settings, "POST", "/bench", { generated })),
+  saveCase: (query, sceneId) => call(matchRequest(settings, "POST", "/cases", { query, sceneId })),
+  deleteCase: (id) => call(matchRequest(settings, "DELETE", `/cases/${Number(id)}`)),
+  generateCases: () => call(matchRequest(settings, "POST", "/cases/generate", {})),
+  tuning: () => call(matchRequest(settings, "GET", "/tuning")),
+  saveTuning: (values) => call(matchRequest(settings, "PUT", "/tuning", { values })),
+});

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stashapp/stash/internal/falcon/match"
 	"github.com/stashapp/stash/pkg/logger"
 	"golang.org/x/time/rate"
 )
@@ -31,6 +32,8 @@ type Stash interface {
 	Scan(ctx context.Context, paths []string, gen Generate, identify bool) error
 	// LibraryPaths are Stash's library folders.
 	LibraryPaths() []string
+	// MatchLibrary is Stash's scenes, studios and performers, for the search bar.
+	MatchLibrary(ctx context.Context) (*match.Library, error)
 }
 
 // Service is Falcon. One runs per server.
@@ -128,6 +131,8 @@ type AddResult struct {
 	Destinations []string `json:"destinations"`
 	// Planned is the destination it's already planned to (the default), or "".
 	Planned string `json:"planned"`
+	// AlreadyThere: qBittorrent had it, so nothing was added or planned.
+	AlreadyThere bool `json:"alreadyThere"`
 }
 
 // Add sends one torrent to qBittorrent, saved under a folder for today's date.
@@ -158,6 +163,10 @@ func (s *Service) Add(ctx context.Context, in AddInput) (AddResult, error) {
 	if err != nil {
 		return AddResult{}, err
 	}
+	if have, ok := onPi(ctx, client, hash); ok {
+		return AddResult{Name: have.Name, SavePath: have.SavePath, Hash: have.Hash,
+			Destinations: []string{}, AlreadyThere: true}, nil
+	}
 	stopped := settings.StartStopped
 	if in.StartStopped != nil {
 		stopped = *in.StartStopped
@@ -181,6 +190,25 @@ func (s *Service) Add(ctx context.Context, in AddInput) (AddResult, error) {
 	}
 	return AddResult{Name: name, SavePath: savePath, StartStopped: stopped, Hash: hash,
 		Destinations: destinations, Planned: planned}, nil
+}
+
+// onPi is qBittorrent's torrent with this infohash, if it lists one. A list
+// that can't be read counts as not there: adding then reports what's wrong.
+func onPi(ctx context.Context, client *qbitClient, hash string) (Torrent, bool) {
+	if hash == "" {
+		return Torrent{}, false
+	}
+	torrents, err := client.Torrents(ctx)
+	if err != nil {
+		logger.Debugf("falcon: checking for %s before adding: %v", hash, err)
+		return Torrent{}, false
+	}
+	for _, t := range torrents {
+		if strings.EqualFold(t.Hash, hash) || strings.EqualFold(t.HashV1, hash) {
+			return t, true
+		}
+	}
+	return Torrent{}, false
 }
 
 // --- polling

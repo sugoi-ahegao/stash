@@ -21,6 +21,7 @@ import (
 // Torrent is a torrent in qBittorrent.
 type Torrent struct {
 	Hash        string    `json:"hash"`
+	HashV1      string    `json:"-"`
 	Name        string    `json:"name"`
 	Size        int64     `json:"size"`
 	ContentPath string    `json:"contentPath"`
@@ -181,6 +182,7 @@ func (c *qbitClient) Add(ctx context.Context, add AddRequest) error {
 
 type qbitTorrent struct {
 	Hash         string  `json:"hash"`
+	InfohashV1   string  `json:"infohash_v1"` // differs from hash for a hybrid torrent
 	Name         string  `json:"name"`
 	Size         int64   `json:"size"`
 	TotalSize    int64   `json:"total_size"`
@@ -217,7 +219,7 @@ func (c *qbitClient) Torrents(ctx context.Context) ([]Torrent, error) {
 			completed = time.Unix(t.CompletionOn, 0).UTC()
 		}
 		torrents = append(torrents, Torrent{
-			Hash: t.Hash, Name: t.Name, Size: size, ContentPath: t.ContentPath,
+			Hash: t.Hash, HashV1: t.InfohashV1, Name: t.Name, Size: size, ContentPath: t.ContentPath,
 			SavePath: t.SavePath, AddedOn: added, CompletedOn: completed, State: t.State,
 			Progress: t.Progress, Finished: finished,
 		})

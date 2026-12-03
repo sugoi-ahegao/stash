@@ -205,10 +205,10 @@ test("a toast for a torrent with a hash offers the destinations and stays", () =
   assert.deepEqual(toast.destinations, ["E", "F"]);
   assert.equal(toast.hash, "abc123");
   assert.equal(toast.name, "Show");
-  assert.equal(toast.durationMs, 0);
+  assert.equal(toast.durationMs, TOAST_MS.linked);
 
-  // no destinations, or no hash: a plain toast that goes by itself
-  assert.equal(toastFor(notificationFor({ result: { name: "x", hash: "abc", destinations: [] } })).durationMs, 5000);
+  // no hash: a plain toast that goes by itself sooner
+  assert.equal(toastFor(notificationFor({ result: { name: "x", hash: "abc", destinations: [] } })).durationMs, TOAST_MS.linked);
   const noHash = toastFor(notificationFor({ result: { name: "x", hash: "", destinations: ["E"] } }));
   assert.equal(noHash.destinations, undefined);
   assert.equal(noHash.durationMs, 5000);
@@ -220,12 +220,12 @@ test("a toast for a torrent planned to the default pre-selects it and goes by it
   }));
   assert.equal(toast.planned, "F");
   assert.deepEqual(toast.destinations, ["E", "F"]);
-  assert.equal(toast.durationMs, TOAST_MS.planned);
+  assert.equal(toast.durationMs, TOAST_MS.linked);
 
-  // nothing planned, or a planned name that isn't offered: no pre-selection, it stays
+  // nothing planned, or a planned name that isn't offered: no pre-selection
   const none = toastFor(notificationFor({ result: { name: "x", hash: "a", destinations: ["E"], planned: "" } }));
   assert.equal(none.planned, "");
-  assert.equal(none.durationMs, 0);
+  assert.equal(none.durationMs, TOAST_MS.linked);
   const stale = toastFor(notificationFor({ result: { name: "x", hash: "a", destinations: ["E"], planned: "Gone" } }));
   assert.equal(stale.planned, "");
 });

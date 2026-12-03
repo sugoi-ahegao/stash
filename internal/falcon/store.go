@@ -72,6 +72,20 @@ var schema = []string{
 	);`,
 	`ALTER TABLE plans ADD COLUMN source TEXT NOT NULL DEFAULT 'picked';`,
 	`ALTER TABLE copies ADD COLUMN video_check TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE match_tuning (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		value TEXT NOT NULL
+	);`,
+	`CREATE TABLE match_cases (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		query TEXT NOT NULL,
+		scene_id INTEGER NOT NULL,
+		source TEXT NOT NULL,
+		shape TEXT NOT NULL DEFAULT '',
+		exclude TEXT NOT NULL DEFAULT '[]',
+		created_at DATETIME NOT NULL
+	);
+	CREATE UNIQUE INDEX match_cases_mine ON match_cases (source, query) WHERE source = 'mine';`,
 }
 
 // Copy statuses.

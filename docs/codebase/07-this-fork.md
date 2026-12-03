@@ -1041,13 +1041,25 @@ This section is the map.
   `/falcon/api` behind Stash's login, which leaves `/falcon` to the UI.
 - **UI** (`ui/v2.5/src/components/Falcon/`): the page, its settings and a fetch client
   (`api.ts`). No GraphQL.
+- **Library search** ("do I already have this?"): in the extension's floating panel, not on `/falcon`
+  (`falcon/extension/src/components/search.jsx`). A release-style name in, ranked scenes out, each with chips saying why. `internal/falcon/match/` reads the input
+  by Stash's own studio names, aliases and home-page domains, performer names and aliases,
+  and any date layout, so brackets and word order don't matter; studios match their parents
+  and sub-studios, and titles only ever add points. "Very likely" needs more than points
+  (`certain` in `rank.go`): a date, title or code besides one other kind of evidence.
+  `internal/manager/falcon_match.go` reads the library with plain queries on each search
+  (about 0.1 s at 4,000 scenes). Weights: `tuning.go`'s defaults, overridden by the sliders on
+  the extension's bench tab, `falcon/extension/src/bench-page.jsx` (falcon.sqlite `match_tuning`). Change a default only when Pranav says
+  to adopt tuned values. That tab's test bench ranks saved cases (Pranav's,
+  from "This one" on a result, and generated ones) against the current weights.
 - **Destinations** are a name, a staging folder and a final folder. Final may contain
   `<date>`, the day the torrent was added to qBittorrent, matching the Pi's dated folders.
   The move is a rename, so both must be on one drive, and final must be inside a Stash
   library for the scan to import anything. The settings page warns about both.
 - **Nothing copies on its own** unless a default destination is set. A copy starts from a
   click, or from a destination planned beforehand: picked on the page or in the
-  extension's toast, or the default (`defaultDestination`), which `plans.go` plans for
+  extension's toast (a torrent already on the Pi is reported, not re-added; the toasts
+  link to `/falcon?hash=…`, which scrolls to that torrent), or the default (`defaultDestination`), which `plans.go` plans for
   every torrent that hasn't finished and has no plan (never for ones already finished,
   so setting it doesn't copy the backlog). Default plans (`source: "default"`) follow the
   setting; "No copy" with a default set leaves a `none` plan so it doesn't come back.
@@ -1068,10 +1080,15 @@ This section is the map.
 
 Tests: `go test -tags "sqlite_stat4 sqlite_math_functions" ./internal/falcon/` (a fake
 qBittorrent, an in-process SFTP server, a fake Stash) and
-`node --test falcon/extension/test/` (not part of `scripts/check`).
+`pnpm --dir falcon/extension test` (not part of `scripts/check`).
+The extension's pages are React and shadcn/ui, built into `falcon/extension/dist/`,
+which is what Edge loads. Neither `scripts/check` nor `scripts/prod ship` builds it
+([0013](../decisions/0013-falcon-extension-built-panel-in-iframe.md)); production's is
+built in the main checkout.
 
 **On a new install**, Falcon's settings start empty: the qBittorrent and SSH logins (a key
 path on that machine) and the destinations are entered once on `/falcon`. The extension is
-loaded by hand in Edge and pointed at that Stash; after its files change, press reload on
-its card.
+built (`pnpm --dir falcon/extension build`), loaded by hand in Edge from
+`falcon/extension/dist/` and pointed at that Stash; after its files change, build again and
+press reload on its card.
 

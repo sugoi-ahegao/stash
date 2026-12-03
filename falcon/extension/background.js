@@ -17,6 +17,9 @@ import {
   isTorrentDownload,
   looksLikeTorrent,
   badgeFor,
+  DEFAULT_STASH_URL,
+  falconPageUrl,
+  normalizeStashUrl,
   notificationFor,
   planStatus,
   pathToFileUrl,
@@ -132,8 +135,24 @@ async function setBadge(level) {
     console.warn("falcon: could not set the badge", error);
   }
   clearTimeout(badgeTimer);
-  badgeTimer = setTimeout(() => chrome.action.setBadgeText({ text: "" }).catch(() => {}), badge.clearAfterMs);
+  badgeTimer = setTimeout(() => showRestingBadge().catch(() => {}), badge.clearAfterMs);
 }
+
+// The badge between results: "DEV" (purple) when the Stash URL isn't
+// production's (DEFAULT_STASH_URL), so a dev copy of the extension is easy to
+// tell apart in the toolbar; empty otherwise.
+async function showRestingBadge() {
+  const { stashUrl } = await getSettings();
+  const dev = normalizeStashUrl(stashUrl) !== normalizeStashUrl(DEFAULT_STASH_URL);
+  await chrome.action.setBadgeBackgroundColor({ color: "#7c3aed" });
+  await chrome.action.setBadgeText({ text: dev ? "DEV" : "" });
+  await chrome.action.setTitle({ title: dev ? `Falcon (dev: ${stashUrl})` : "Falcon" });
+}
+
+showRestingBadge().catch(() => {});
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.stashUrl) showRestingBadge().catch(() => {});
+});
 
 // Shows a result in the page (top frame) of tabId, and on the badge. A tab
 // without content.js (edge:// pages, the PDF viewer, a closed tab) gets only
@@ -319,6 +338,97 @@ chrome.downloads.onChanged.addListener((delta) => {
   })().catch((error) => console.error("falcon: onChanged", error));
 });
 
+// ---- the search panel ----------------------------------------------------
+// panel.js draws it in the page. Whether it's on and unfolded, and its last
+// search, belong to one tab: kept here in session storage under the tab's id.
+
+const panelKey = (tabId) => `panel:${tabId}`;
+
+async function panelState(tabId) {
+  const stored = (await chrome.storage.session.get(panelKey(tabId)))[panelKey(tabId)];
+  return { tabId, on: Boolean(stored?.on), open: Boolean(stored?.open) };
+}
+
+const setPanelState = (tabId, { on, open }) =>
+  chrome.storage.session.set({ [panelKey(tabId)]: { on: Boolean(on), open: Boolean(on && open) } });
+
+// Tells tab's panel.js its state (open: with the caret in the search box). A tab
+// that was open before the extension was (re)loaded has no panel.js yet: add it.
+async function showPanel(tabId, { on, open }) {
+  const tell = () => chrome.tabs.sendMessage(tabId, { type: "falcon-panel", tabId, on, open }, { frameId: 0 });
+  try {
+    await tell();
+  } catch {
+    if (!on) return;
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["panel.js"] });
+      await tell();
+    } catch (error) {
+      // edge:// pages, the PDF viewer, the extension store
+      console.info("falcon: no panel in tab", tabId, error?.message);
+      await setBadge("error");
+    }
+  }
+}
+
+// The toolbar icon turns the tab's panel on (unfolded) and off. The shortcut
+// unfolds it, turning it on if need be, and folds it away again.
+async function togglePanel(tab, byShortcut) {
+  tab ??= (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+  if (tab?.id === undefined) return;
+  const now = await panelState(tab.id);
+  const fold = byShortcut && now.on && now.open;
+  const on = fold || byShortcut || !now.on;
+  const next = { on, open: on && !fold };
+  await setPanelState(tab.id, next);
+  await showPanel(tab.id, next);
+}
+
+const toggled = (tab, byShortcut) => togglePanel(tab, byShortcut).catch((error) => console.error("falcon: panel", error));
+chrome.action.onClicked.addListener((tab) => toggled(tab, false));
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "falcon-panel") toggled(tab, true);
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const tabId = sender.tab?.id;
+  if (sender.id !== chrome.runtime.id || tabId === undefined) return;
+  if (message?.type === "falcon-panel-state") {
+    panelState(tabId).then(sendResponse);
+    return true;
+  }
+  if (message?.type === "falcon-panel-set") setPanelState(tabId, message);
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove([panelKey(tabId), `lastSearch:${tabId}`]);
+});
+
+// ---- made-up toasts, to look at (the dev build's gear) --------------------
+
+const PREVIEW_HASH = "falcon-preview";
+const PREVIEW_RESULT = { name: "Example.Download.1080p", savePath: "/media/falcon/example", hash: PREVIEW_HASH };
+const PREVIEW = {
+  ok: { result: { ...PREVIEW_RESULT, destinations: ["Desktop", "Archive"], planned: "Archive" } },
+  already: { result: { ...PREVIEW_RESULT, alreadyThere: true } },
+  error: { error: "Preview: couldn't reach qBittorrent", filename: "Example.Download.torrent" },
+};
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.id !== chrome.runtime.id || message?.type !== "falcon-preview") return;
+  if (PREVIEW[message.kind]) notify(notificationFor(PREVIEW[message.kind]), sender.tab?.id);
+});
+
+// A toast clicked: its torrent, on Stash's Falcon page, in a new tab beside this one.
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.id !== chrome.runtime.id || message?.type !== "falcon-open" || typeof message.hash !== "string") return;
+  (async () => {
+    const { stashUrl } = await getSettings();
+    const beside = sender.tab ? { index: sender.tab.index + 1, openerTabId: sender.tab.id } : {};
+    await chrome.tabs.create({ url: falconPageUrl(stashUrl, message.hash), ...beside });
+  })().catch((error) => console.error("falcon: opening a torrent", error));
+});
+
 // A destination picked (or "No copy") on a toast: plan the copy and answer
 // the toast with what to show.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -326,7 +436,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     const { hash, destination, name } = message;
     try {
-      const reply = await planCopy(await getSettings(), { hash, destination, name });
+      const reply = hash === PREVIEW_HASH ? null : await planCopy(await getSettings(), { hash, destination, name });
       sendResponse(planStatus(destination, reply));
     } catch (error) {
       sendResponse(planStatus(destination, null, error));

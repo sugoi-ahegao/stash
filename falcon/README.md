@@ -9,7 +9,7 @@ folder. It runs inside the Stash server; nothing is installed on the Pi.
 | server (qBittorrent client, poller, copy runner, REST API) | `internal/falcon/`, wired by `internal/manager/falcon.go` and one `// fork` line in `internal/api/server.go` |
 | state (settings, copies) | `falcon.sqlite`, next to Stash's database |
 | the `/falcon` page | `ui/v2.5/src/components/Falcon/` |
-| Edge extension | `falcon/extension/` |
+| Edge extension, with the "do I already have this?" search and its test bench | `falcon/extension/` |
 
 ## REST API: `/falcon/api`
 
@@ -17,7 +17,7 @@ JSON in and out. Auth is Stash's own: the session cookie (the UI) or the `ApiKey
 (the extension). Errors are a non-2xx status with `{"error": "message"}`.
 
 ### `GET /falcon/api/defaults`
-What the extension popup needs. `{"startStopped": false}`
+What the extension's panel needs. `{"startStopped": false}`
 
 ### `POST /falcon/api/add`
 Add one torrent to qBittorrent, saved under `<savePathBase>/<YYYY-MM-DD>` (today).
@@ -29,7 +29,11 @@ Add one torrent to qBittorrent, saved under `<savePathBase>/<YYYY-MM-DD>` (today
   "startStopped": true }               // optional; omitted = the server default
 ```
 → `200 {"name": "…", "savePath": "/media/pranav/Seagate/torrents/2026-11-24", "startStopped": true,
-"hash": "<infohash, lower-case hex; \"\" if unreadable>", "destinations": ["E", "F"], "planned": "E"}`
+"hash": "<infohash, lower-case hex; \"\" if unreadable>", "destinations": ["E", "F"], "planned": "E",
+"alreadyThere": false}`
+
+If qBittorrent already lists the infohash, nothing is added or planned: `alreadyThere`
+is true, `name`, `savePath` and `hash` are that torrent's, and `destinations` is empty.
 
 `destinations` are what a copy can be planned to (empty when `hash` is ""). `planned` is
 the default destination the torrent was planned to on the spot, or "" (no default set,
@@ -167,6 +171,50 @@ it. It limits the SFTP transfer only: the verify's `sha256sum` still reads each 
 the Pi once, at disk speed. `copyParallel: 1` helps the Pi too: one transfer means one
 SSH session and one file read at a time, so its disk seeks less, and the verify of one
 copy doesn't overlap another's transfer.
+
+### Library search: `POST /falcon/api/match`
+"Do I already have this?", the extension's search panel. `{"query": "<a release-style name, any layout>", "exclude": [sceneId]}`
+(`exclude` is for the hit-rate test) →
+
+```json
+{ "verdict": "very_likely" | "maybe" | "none",   // the best match's
+  "understood": {"studios": [], "performers": [], "dates": ["2024-03-15"], "words": []},
+  "matches": [                                    // best first, at most 25
+    { "sceneId": 1, "title": "", "date": "", "studio": "", "performers": [],
+      "file": "", "size": 0, "height": 1080, "score": 85, "percent": 82,
+      "hits": {"studio": "good" | "partial" | "", "performers": [], "words": []},
+      "verdict": "very_likely" | "maybe" | "weak",
+      "chips": [ {"kind": "studio" | "performer" | "date" | "title" | "file" | "code",
+                  "tone": "good" | "partial" | "miss", "text": "same date"} ] } ] }
+```
+
+`percent` is `score` on a 0–100 scale (40: "maybe" starts; 75: "very likely"; not a
+probability). `hits` is what the input named, for the cards' match row: performers by name,
+`words` the folded words of the title (the file name without one). `height` is the
+file's shorter side, so a vertical 1080×1920 is 1080.
+
+400 for an empty query or one over 2000 characters. The ranking is
+`internal/falcon/match/`; each search reads a fresh snapshot of Stash's library
+(`internal/manager/falcon_match.go`).
+
+### `GET /falcon/api/match/tuning` / `PUT /falcon/api/match/tuning`
+The ranking's weights: `{"knobs": [{"key", "label", "min", "max", "step", "default",
+"value"}]}`. PUT `{"values": {"<key>": n}}` replaces the tuned ones (`{}`: defaults) and
+returns the same. Stored in falcon.sqlite (`match_tuning`), apart from the defaults in
+`internal/falcon/match/tuning.go`.
+
+### The test bench: `/falcon/api/match/bench`, `/falcon/api/match/cases`
+Cases are a search and the scene it should find (0: it isn't in the library), kept in
+falcon.sqlite (`match_cases`): `mine`, saved from real searches, and `generated`.
+
+- `POST /match/bench` `{"generated": bool}` runs yours (and, if asked, the generated ones)
+  with the tuned weights → `{"generatedTotal": 0, "cases": [{"id", "query", "source",
+  "shape", "sceneId", "expected", "mark": "pass" | "close" | "miss", "rank", "verdict",
+  "top"}]}`. pass: ranked 1st (a missing scene: nothing "very likely"); close: 2nd or 3rd.
+- `POST /match/cases` `{"query", "sceneId"}` saves one of yours (the same query replaces)
+  → 204. `DELETE /match/cases/{id}` → 204.
+- `POST /match/cases/generate` replaces the generated cases (100 scenes, fixed seed,
+  `internal/falcon/match/generate.go`) → 204.
 
 ### `GET /falcon/api/torrents/{hash}/report`
 What was recorded about a copy's files:

@@ -138,7 +138,7 @@ export function pickFilename({ contentDisposition, filename, url, finalUrl } = {
   return endsWithTorrent(name) ? name : `${name}.torrent`;
 }
 
-function headers(apiKey, json) {
+export function headers(apiKey, json) {
   const result = {};
   if (json) result["Content-Type"] = "application/json";
   if (apiKey) result.ApiKey = apiKey;
@@ -191,11 +191,16 @@ export function notificationFor({ result, error, magnet, filename }) {
   const name = result?.name || magnetName(magnet) || filename || "torrent";
   let message = result?.savePath || "";
   if (result?.startStopped) message += message ? " (stopped)" : "Added stopped";
-  const note = { level: "ok", title: `Added to Pi: ${name}`, message };
-  // With a hash, the toast offers the destinations to copy it to when it's done.
-  if (result?.hash && Array.isArray(result.destinations) && result.destinations.length) {
+  const already = Boolean(result?.alreadyThere);
+  const note = { level: "ok", title: `${already ? "Already on the Pi" : "Added to Pi"}: ${name}`, message };
+  // With a hash, the toast links to the torrent on Stash's Falcon page, and
+  // shows where it will be copied to when it's done.
+  if (result?.hash) {
     note.hash = result.hash;
     note.name = name;
+    note.state = already ? "already" : result.startStopped ? "stopped" : "added";
+  }
+  if (note.hash && Array.isArray(result.destinations) && result.destinations.length) {
     note.destinations = result.destinations.map(String);
     // the default destination, already planned by the server
     if (result.planned && note.destinations.includes(String(result.planned))) {
@@ -205,13 +210,10 @@ export function notificationFor({ result, error, magnet, filename }) {
   return note;
 }
 
-// How long a toast stays: errors stay longer (and any toast goes on a click).
-export const TOAST_MS = { ok: 5000, error: 20000, planned: 15000 };
+// How long a toast stays: errors and ones that link to a torrent stay longer.
+export const TOAST_MS = { ok: 5000, error: 20000, linked: 15000 };
 
-// The message the service worker sends to a tab's content script. A toast
-// offering destinations stays (durationMs 0) until a pick or a dismiss, unless the
-// default is already planned: then nothing needs picking, and it goes by itself
-// (after TOAST_MS.planned, or never once a destination is clicked).
+// The message the service worker sends to a tab's content script.
 export function toastFor(note) {
   const level = note?.level === "error" ? "error" : "ok";
   const toast = {
@@ -221,14 +223,20 @@ export function toastFor(note) {
     message: String(note?.message ?? ""),
     durationMs: TOAST_MS[level],
   };
-  if (level === "ok" && note?.hash && note.destinations?.length) {
+  if (level === "ok" && note?.hash) {
     toast.hash = note.hash;
     toast.name = note.name ?? "";
-    toast.destinations = note.destinations;
+    toast.state = note.state ?? "added";
+    toast.destinations = note.destinations ?? [];
     toast.planned = note.planned ?? "";
-    toast.durationMs = toast.planned ? TOAST_MS.planned : 0;
+    toast.durationMs = TOAST_MS.linked;
   }
   return toast;
+}
+
+// Stash's Falcon page, at one torrent.
+export function falconPageUrl(stashUrl, hash) {
+  return `${normalizeStashUrl(stashUrl)}/falcon?hash=${encodeURIComponent(hash)}`;
 }
 
 // PUT (plan to a destination) or DELETE (no copy) a torrent's planned copy.

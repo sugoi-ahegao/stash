@@ -27,6 +27,13 @@ func (s *Service) Routes() chi.Router {
 	r.Get("/settings", s.handleGetSettings)
 	r.Put("/settings", s.handlePutSettings)
 	r.Post("/test", s.handleTest)
+	r.Post("/match", s.handleMatch)
+	r.Get("/match/tuning", s.handleGetMatchTuning)
+	r.Put("/match/tuning", s.handlePutMatchTuning)
+	r.Post("/match/bench", s.handleBench)
+	r.Post("/match/cases", s.handleSaveCase)
+	r.Post("/match/cases/generate", s.handleGenerateCases)
+	r.Delete("/match/cases/{id}", s.handleDeleteCase)
 	return r
 }
 

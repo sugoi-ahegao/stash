@@ -18,6 +18,7 @@ purpose. Each one is short: the problem, what was chosen, what it costs.
 | 0010 | [Falcon is built into the fork, not a plugin or a separate program](0010-falcon-built-into-the-fork.md) | 2026-11-24 |
 | 0011 | [Falcon keeps its own SQLite file, outside Stash's database](0011-falcon-own-database.md) | 2026-11-24 |
 | 0012 | [Falcon copies run on its own runner, not Stash's job queue](0012-falcon-own-copy-runner.md) | 2026-11-24 |
+| 0013 | [The Falcon extension's pages are built with Vite, and the panel runs in an iframe](0013-falcon-extension-built-panel-in-iframe.md) | 2026-12-03 |
 
 ## Adding one
 

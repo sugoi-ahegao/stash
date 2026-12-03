@@ -195,6 +195,11 @@ Upstream migrations arrive through `scripts/upstream-sync` (doc 12). That merges
 in a worktree set up like any other, so the migrate page is something you've already clicked
 through on a copy before production shows it.
 
+`ship` doesn't touch the Falcon extension: Edge loads it from a checkout's
+`falcon/extension/dist/`. If the ship changed `falcon/extension/`, run
+`pnpm --dir falcon/extension install && pnpm --dir falcon/extension build` in the main
+checkout and press reload on the extension's card.
+
 ## Pulling data into dev
 
 ```bash

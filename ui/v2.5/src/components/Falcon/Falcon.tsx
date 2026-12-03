@@ -4,10 +4,11 @@
 // is an SFTP copy on Falcon's runner (a few at once, the rest queued) into the
 // destination's staging folder, then a move into its final
 // folder and a scan. Server: internal/falcon; contract: falcon/README.md.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Form, ProgressBar } from "react-bootstrap";
 import { Helmet } from "react-helmet";
 import { useIntl } from "react-intl";
+import { useLocation } from "react-router-dom";
 import {
   faChevronDown,
   faChevronRight,
@@ -260,9 +261,16 @@ const PlanControls: React.FC<{
 const TorrentRow: React.FC<{
   torrent: ITorrent;
   destinations: string[];
+  // the one the page was opened at: scrolled to and highlighted
+  focused: boolean;
   onChanged: () => void;
-}> = ({ torrent, destinations, onChanged }) => {
+}> = ({ torrent, destinations, focused, onChanged }) => {
   const intl = useIntl();
+  const row = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (focused) row.current?.scrollIntoView({ block: "center" });
+  }, [focused]);
   const { copy } = torrent;
   const [destination, setDestination] = useState(
     copy?.destination ?? destinations[0] ?? ""
@@ -520,7 +528,7 @@ const TorrentRow: React.FC<{
   }
 
   return (
-    <div className="falcon-torrent">
+    <div ref={row} className={`falcon-torrent${focused ? " focused" : ""}`}>
       <div className="falcon-torrent-info">
         <div className="falcon-torrent-name" title={torrent.contentPath}>
           {torrent.name}
@@ -577,6 +585,11 @@ export const Falcon: React.FC = () => {
   const [polling, setPolling] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
+  // /falcon?hash=…, as the extension's toasts link here
+  const { search } = useLocation();
+  const focusHash = new URLSearchParams(search).get("hash")?.toLowerCase();
+  const lookedFor = useRef<string>();
+
   const loadTorrents = useCallback(async () => {
     try {
       setList(await FalconAPI.torrents());
@@ -630,6 +643,19 @@ export const Falcon: React.FC = () => {
     }
   }
 
+  const found = !!list?.torrents.some(
+    (t) => t.hash.toLowerCase() === focusHash
+  );
+
+  // one just added isn't listed until the next poll
+  useEffect(() => {
+    if (!list || !focusHash || found || lookedFor.current === focusHash) return;
+    lookedFor.current = focusHash;
+    FalconAPI.poll()
+      .then(setList)
+      .catch((e) => setLoadError((e as Error).message));
+  }, [list, focusHash, found]);
+
   if (!list && !settings && !loadError) return <LoadingIndicator />;
 
   const destinations = settings?.destinations.map((d) => d.name) ?? [];
@@ -647,6 +673,7 @@ export const Falcon: React.FC = () => {
               key={t.hash}
               torrent={t}
               destinations={destinations}
+              focused={t.hash.toLowerCase() === focusHash}
               onChanged={loadTorrents}
             />
           ))}

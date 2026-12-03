@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"github.com/pkg/sftp"
+
+	"github.com/stashapp/stash/internal/falcon/match"
 )
 
 // pipeSFTP serves the local filesystem over an in-process SFTP connection.
@@ -248,6 +250,10 @@ func (f *fakeStash) Scan(_ context.Context, paths []string, gen Generate, identi
 }
 
 func (f *fakeStash) LibraryPaths() []string { return f.libs }
+
+func (f *fakeStash) MatchLibrary(context.Context) (*match.Library, error) {
+	return &match.Library{}, nil
+}
 
 // FFmpegPaths are the system's, when installed.
 func (f *fakeStash) FFmpegPaths() (string, string) {
