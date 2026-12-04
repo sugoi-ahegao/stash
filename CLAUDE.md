@@ -79,12 +79,16 @@ scripts/dev ui           # Vite UI (main checkout :3998), hot-reloads
 scripts/worktree ls      # every checkout, its ports, what's running
 scripts/tmux-dev up      # tmux session for this checkout: server, ui, assistant + worker Claude; attach
 scripts/tmux-dev down    # stop that session's server and UI and kill it. ls: every session, ports
-scripts/phone            # open this checkout's dev UI on a phone on the Wi-Fi (prints the URL). off [--all], ls
 scripts/fork-entry       # scaffold this branch's docs/fork-changelog/ entry (before merging to main)
 scripts/changelog        # regenerate FORK_CHANGELOG.md (after committing)
 scripts/prod status      # what production runs (read-only)
 scripts/git-hooks/install  # once per clone: the fork's git hooks (pre-commit renumbers clashing decisions)
 ```
+
+On a phone (Tailscale on), a running checkout's dev UI is
+`https://zeus.tail0b8bc8.ts.net:<UI port>`, with nothing to run first: Tailscale Serve on
+Windows forwards ports 3980–3998 and 9980–9998
+([11, On a phone](docs/codebase/11-production-and-dev.md#on-a-phone)).
 
 Go tests need the SQLite build tags. `scripts/check` passes them; by hand, use
 `go test -tags "sqlite_stat4 sqlite_math_functions" ./pkg/...`.

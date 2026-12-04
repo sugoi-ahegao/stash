@@ -329,32 +329,87 @@ above.
 
 ### On a phone
 
-For phone-layout work, open a worktree's dev UI on a phone on the home Wi-Fi.
-Vite and the backend run inside WSL, which the LAN can't reach, so Windows has to forward
-the checkout's two ports to WSL and let them through its firewall:
+Any running checkout's dev UI opens on the iPhone, with Tailscale on, at
 
-```bash
-scripts/phone            # forward this checkout's UI and server ports; prints http://<pc>:<ui port>
-scripts/phone off        # stop forwarding them, remove their firewall rule
-scripts/phone off --all  # remove every forward into WSL and every "stash phone*" firewall rule
-scripts/phone ls         # what Windows forwards and allows now
+```
+https://zeus.tail0b8bc8.ts.net:<UI port>        # the UI port from scripts/worktree ls
 ```
 
-Each `on`/`off` shows one Windows admin (UAC) prompt: it runs `netsh interface portproxy`
-and adds a firewall rule named `stash phone <ui>-<server>`. Both ports are needed because
-the UI calls the backend on its own port. WSL's address changes when it restarts, so run
-`scripts/phone` again after a reboot or `wsl --shutdown`. Vite already listens on every
-interface (`scripts/dev ui` passes `--host`). WSL stays in its default NAT networking mode.
+from anywhere, with a real certificate, and with nothing to run per worktree.
+([0014](../decisions/0014-phone-over-tailscale-serve.md) says why it's built this way.)
 
-- **The rule covers Private networks only**, because dev stash has no login. If Windows
-  classes the home Wi-Fi (or Ethernet) as Public, the script prints the fix, for an admin
-  PowerShell: `Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private`.
-- The URL it prints is the address of the connected Wi-Fi or Ethernet adapter, never a
-  VPN's. A connected VPN can still block LAN access (NordVPN: "Invisibility on LAN").
-- `off --all` is the cleanup for stale or hand-made entries. "Into WSL" means any forward
-  to a 172.16.0.0/12 address, so it also stops other checkouts' forwards.
-- It refuses :9999 (production) and :11434 (Ollama on Windows, which WSL reaches directly),
-  and `off --all` leaves a forward on :11434 alone.
+```
+  iPhone ──tailnet, HTTPS──► Tailscale Serve on Windows ──http://localhost:<same port>──►
+           WSL's localhost forwarding (default NAT mode) ──► Vite :39xx, stash :99xx
+```
+
+- Windows runs Tailscale as the machine `zeus`. WSL runs no Tailscale.
+- Serve has a fixed HTTPS entry for every port in 3980–3998 (UI) and 9980–9998 (server),
+  never 9999 (production). `scripts/worktree` allocates no pair below 9980/3980, so a new
+  worktree is already covered: 19 pairs, counting the main checkout's 9998/3998.
+- The UI calls its backend on the same host and scheme with the server port, so both
+  ports need an entry and the UI needs no setting. `localhost:<port>` stays plain HTTP
+  for the PC, scripts and browser agents.
+- Vite refuses unknown host names, so `ui/v2.5/vite.config.js` allows `.ts.net`. A
+  checkout whose branch lacks that line answers **403 Blocked request** on the phone:
+  merge or rebase main into it and restart its UI.
+- **502** means nothing is listening on that port: start it (`scripts/tmux-dev up`).
+- Dev stash has no login. Everything listening on `localhost` in those two ranges, in WSL
+  or Windows, is reachable from every device on the tailnet, and from nowhere else.
+  Don't turn on Tailscale Funnel for them: that would publish them to the internet.
+- Windows needs someone logged in, or Tailscale's "Run unattended" (on), and WSL running.
+
+#### Certificates
+
+Tailscale Serve gets a Let's Encrypt certificate for `zeus.tail0b8bc8.ts.net` on first use
+and renews it itself. There are no certificate files in the repo or in WSL, and nothing to
+renew by hand. It needs HTTPS certificates enabled for the tailnet (admin console → DNS).
+Stash and Vite serve plain HTTP: don't put `stash.crt`/`stash.key` in a `.local/`, which
+would make that server HTTPS only and break the forward and every `localhost` tool.
+
+#### The Serve entries
+
+They live in Windows Tailscale's own state, outside the repo, and persist across reboots.
+They need no admin rights. Run these in Windows PowerShell.
+
+```powershell
+$ts = "C:\Program Files\Tailscale\tailscale.exe"
+
+& $ts serve status                  # what's forwarded now
+
+# (re)create them all; safe to repeat
+foreach ($p in @(3980..3998) + @(9980..9998)) { & $ts serve --bg --https=$p "http://localhost:$p" }
+
+# remove them all (these ports only)
+foreach ($p in @(3980..3998) + @(9980..9998)) { & $ts serve --https=$p off }
+```
+
+⚠️ **Never `tailscale serve reset`**: this PC has other Serve entries that aren't the
+fork's (`:443` → 3000 and `:8443` → 8188 on 2026-12-04), and `reset` removes them too.
+
+Recreate the entries after reinstalling Tailscale or signing in as someone else.
+
+#### Machine setup, and how to undo it
+
+What was done outside the repo (2026-12-04), to repeat on a new PC or to back out:
+
+| Change | Undo |
+|---|---|
+| Windows Tailscale signed in, machine `zeus` | tray → Tailscale → log out |
+| "Run unattended" on (tray → Preferences) | turn it off there |
+| Key expiry disabled for `zeus` (admin console → Machines → ⋯) | enable it there |
+| 38 Serve entries | the "remove them all" loop above |
+| Tailscale removed from WSL (`logout`, `apt purge tailscale`, `/var/lib/tailscale` deleted) and node `zeus-wsl` removed in the admin console | `curl -fsSL https://tailscale.com/install.sh \| sh`, then `sudo tailscale up --ssh --hostname=zeus-wsl`. Don't leave it running beside the Windows one: Tailscale advises against both |
+| The LAN forwards of the retired `scripts/phone` removed: portproxy `0.0.0.0:3998` and `:9998` → WSL, firewall rule `stash phone 3998-9998` | the script is in git history (`git log --diff-filter=D -- scripts/phone`) |
+
+- **Tailscale SSH into WSL is gone, by choice.** It came with the WSL node, and Tailscale's
+  Windows client has no SSH server. `ssh` to `zeus-wsl` from the Mac no longer works.
+- `apt purge` left the package source behind. To remove it too:
+  `sudo rm /etc/apt/sources.list.d/tailscale.list /usr/share/keyrings/tailscale-archive-keyring.gpg`.
+- **Not changed:** `.wslconfig` (WSL stays in NAT mode), no Hyper-V firewall setting, no
+  Windows firewall rule added, and `OLLAMA_HOST` in `~/.zshrc` still points at the WSL
+  gateway. The home Wi-Fi is still classed Private, set by hand for `scripts/phone`
+  (admin PowerShell: `Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Public`).
 
 ## Squashing
 

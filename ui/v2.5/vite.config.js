@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
       port: devPort,
       strictPort: true,
       cors: false,
+      // fork: Tailscale Serve on Windows forwards https://<pc>.<tailnet>.ts.net:<port> here
+      allowedHosts: [".ts.net"],
     },
     publicDir: "public",
     assetsInclude: ["**/*.md"],

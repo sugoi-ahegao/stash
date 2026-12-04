@@ -33,7 +33,8 @@ MAIN_CHECKOUT="$(git -C "$(dirname "$0")" worktree list --porcelain | sed -n '1s
 SOURCE_DATA="${STASH_WORKTREE_SOURCE:-$MAIN_CHECKOUT/.local}"
 TOP_SERVER_PORT=9997
 TOP_UI_PORT=3997
-LOWEST_SERVER_PORT=9900
+# the lowest pair Tailscale Serve forwards to phones (docs/codebase/11, "On a phone")
+LOWEST_SERVER_PORT=9980
 UI_ENV=ui/v2.5/.env.development.local
 
 die() { echo "worktree: $*" >&2; exit 1; }
