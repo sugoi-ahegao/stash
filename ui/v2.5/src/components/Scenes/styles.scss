@@ -1115,7 +1115,8 @@ input[type="range"].blue-slider {
     color: rgba(191, 204, 214, 0.5);
   }
 
-  &.featured {
+  // On the icon, not the button (see .golden-button in golden-card.scss).
+  &.featured .fa-icon {
     color: #e8c15a;
     filter: drop-shadow(0 0 4px rgba(232, 193, 90, 0.7));
   }

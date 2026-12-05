@@ -243,7 +243,9 @@ $fire-ember-delay: 700ms; // sparks, once there is a fire to throw them
     color: rgba(191, 204, 214, 0.5);
   }
 
-  &.golden {
+  // On the icon, not the button: the pb theme's .btn-secondary color beats
+  // ours on the button, and a filter there glows around the button's square.
+  &.golden .fa-icon {
     color: #ff8a1f;
     filter: drop-shadow(0 0 4px rgba(255, 120, 30, 0.75));
   }
