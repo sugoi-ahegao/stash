@@ -15,6 +15,7 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 ## 2026-12-04
 
 - feat(tooling): open any worktree on a phone over HTTPS through Tailscale Serve `39ba7106d` ([details](docs/fork-changelog/2026-12-04-chore-tailscale-https.md))
+- fix(ui): light up the golden and featured icons, not their buttons' squares `a8352cb7f` ([details](docs/fork-changelog/2026-12-04-feat-featured-golden.md))
 
 ## 2026-12-03
 
