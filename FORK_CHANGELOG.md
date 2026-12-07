@@ -12,6 +12,10 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 - What the fork's features are and how they work: [`docs/codebase/07-this-fork.md`](docs/codebase/07-this-fork.md).
   Why things are the way they are: [`docs/decisions/`](docs/decisions/).
 
+## 2026-12-07
+
+- docs: serve production on Tailscale at :9999 `afa8b91d0`
+
 ## 2026-12-04
 
 - feat(tooling): open any worktree on a phone over HTTPS through Tailscale Serve `39ba7106d` ([details](docs/fork-changelog/2026-12-04-chore-tailscale-https.md))
