@@ -87,7 +87,7 @@ scripts/git-hooks/install  # once per clone: the fork's git hooks (pre-commit re
 
 On a phone (Tailscale on), a running checkout's dev UI is
 `https://zeus.tail0b8bc8.ts.net:<UI port>`, with nothing to run first: Tailscale Serve on
-Windows forwards ports 3980–3998 and 9980–9998
+Windows forwards ports 3980–3998 and 9980–9998, and production at `:9999`
 ([11, On a phone](docs/codebase/11-production-and-dev.md#on-a-phone)).
 
 Go tests need the SQLite build tags. `scripts/check` passes them; by hand, use

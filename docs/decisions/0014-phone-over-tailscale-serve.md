@@ -12,7 +12,7 @@ once, over HTTPS, with no per-worktree step. Tailscale ran inside WSL as `zeus-w
 ## Decision
 
 Tailscale runs on Windows only, as `zeus`. Tailscale Serve there holds a permanent HTTPS
-entry for each port in 3980–3998 and 9980–9998, forwarding to `http://localhost:<same port>`,
+entry for each port in 3980–3998 and 9980–9998, plus production's 9999 (added 2026-12-07), forwarding to `http://localhost:<same port>`,
 which WSL's localhost forwarding delivers. `scripts/worktree` allocates only inside that
 range. The repo doesn't call Tailscale; its only part is Vite's `server.allowedHosts`.
 
@@ -55,7 +55,7 @@ Everything changed outside the repo. Commands and undo steps:
 |---|---|---|
 | Windows Tailscale | signed in as `zeus`, "Run unattended" on | log out; turn it off |
 | Tailscale admin console | key expiry off for `zeus`; `zeus-wsl` removed | re-enable; re-add by installing in WSL |
-| Windows Tailscale Serve | 38 HTTPS entries, 3980–3998 and 9980–9998 | `serve --https=<port> off` for each |
+| Windows Tailscale Serve | 39 HTTPS entries, 3980–3998, 9980–9998 and 9999 (production) | `serve --https=<port> off` for each |
 | WSL | Tailscale logged out and purged, `/var/lib/tailscale` deleted (Tailscale SSH goes with it); its apt source and keyring remain | reinstall, `sudo tailscale up --ssh --hostname=zeus-wsl` |
 | Windows netsh and firewall | `scripts/phone`'s portproxy `:3998`, `:9998` and rule `stash phone 3998-9998` removed | the script, from git history |
 | Certificates | issued and renewed by Tailscale Serve; no files of ours | none needed |

@@ -345,7 +345,8 @@ from anywhere, with a real certificate, and with nothing to run per worktree.
 
 - Windows runs Tailscale as the machine `zeus`. WSL runs no Tailscale.
 - Serve has a fixed HTTPS entry for every port in 3980–3998 (UI) and 9980–9998 (server),
-  never 9999 (production). `scripts/worktree` allocates no pair below 9980/3980, so a new
+  plus 9999, so production opens at `https://zeus.tail0b8bc8.ts.net:9999` (added 2026-12-07
+  at Pranav's request; tailnet only). `scripts/worktree` allocates no pair below 9980/3980, so a new
   worktree is already covered: 19 pairs, counting the main checkout's 9998/3998.
 - The UI calls its backend on the same host and scheme with the server port, so both
   ports need an entry and the UI needs no setting. `localhost:<port>` stays plain HTTP
@@ -378,10 +379,10 @@ $ts = "C:\Program Files\Tailscale\tailscale.exe"
 & $ts serve status                  # what's forwarded now
 
 # (re)create them all; safe to repeat
-foreach ($p in @(3980..3998) + @(9980..9998)) { & $ts serve --bg --https=$p "http://localhost:$p" }
+foreach ($p in @(3980..3998) + @(9980..9999)) { & $ts serve --bg --https=$p "http://localhost:$p" }
 
 # remove them all (these ports only)
-foreach ($p in @(3980..3998) + @(9980..9998)) { & $ts serve --https=$p off }
+foreach ($p in @(3980..3998) + @(9980..9999)) { & $ts serve --https=$p off }
 ```
 
 ⚠️ **Never `tailscale serve reset`**: this PC has other Serve entries that aren't the
