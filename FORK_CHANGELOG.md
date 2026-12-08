@@ -14,6 +14,7 @@ What this fork (`main-sugoi-ahegao`) changed on top of upstream stash, newest fi
 
 ## 2026-12-07
 
+- feat(ui): saved filters are only filters; one saved filter panel; Back undoes list changes `702ca73c0` ([details](docs/fork-changelog/2026-12-07-feat-saved-filters-only.md))
 - docs: serve production on Tailscale at :9999 `afa8b91d0`
 
 ## 2026-12-04
