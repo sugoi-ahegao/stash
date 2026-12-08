@@ -47,7 +47,7 @@ import { FavoriteIcon } from "src/components/Shared/FavoriteIcon";
 import { ExternalLinkButtons } from "src/components/Shared/ExternalLinksButton";
 import { AliasList } from "src/components/Shared/DetailsPage/AliasList";
 import { HeaderImage } from "src/components/Shared/DetailsPage/HeaderImage";
-import { goBackOrReplace } from "src/utils/history";
+import { leaveDetailPage } from "src/components/List/filterHistory"; // fork
 import { PatchComponent } from "src/patch";
 import { OCounterButton } from "src/components/Shared/CountButton";
 import { OrganizedButton } from "src/components/Scenes/SceneDetails/OrganizedButton";
@@ -402,7 +402,7 @@ const StudioPage: React.FC<IProps> = PatchComponent(
         return;
       }
 
-      goBackOrReplace(history, "/studios");
+      leaveDetailPage(history, "/studios"); // fork
     }
 
     function renderDeleteAlert() {

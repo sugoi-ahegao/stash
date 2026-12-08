@@ -96,6 +96,14 @@ upstream commits had no server-side conflicts.
   NEW  Scenes/NoScenes.tsx,                     "No results" / "No scenes yet" in place
        Scenes/no-scenes.scss                      of an empty list
   MOD  List/SavedFilterList.tsx                  toggleLabel / toggleClassName props
+                                                  (its lists are unused: SavedFilterPanel)
+  NEW  List/SavedFilterPanel.tsx,                the saved filters, in toolbar and sidebar
+       List/saved-filter-panel.scss
+  NEW  List/savedFilterDefault.ts                a page's default filter and its saved filter
+  NEW  List/viewDefaults.ts                      each list's remembered sort and view
+  NEW  List/filterHistory.ts,                    Back undoes list changes and returns to
+       List/scrollRestore.ts                      the scroll position
+  MOD  hooks/LocalForage.ts                      instances of a key share one value
   MOD  utils/text.ts, criteria/criterion.ts,     relative date expressions in filters
        List/Filters/TimestampFilter.tsx
   MOD  pkg/scene/generate/preview.go,            previews at native resolution,
@@ -399,7 +407,7 @@ scene grid thumbnails.
 
 ```
   SceneList.tsx        useShowThumbnails(view)  ← List/ThumbnailToggle.tsx; default hidden,
-        │                                       remembered per view in this browser
+        │                                       remembered per view on this device
         ├─ className: "hide-thumbnails" on .item-list-container
         │       └─ Scenes/styles.scss does the actual hiding + hover reveal
         │
@@ -419,9 +427,10 @@ showing a size that isn't a preset and turning into a field in place when clicke
 `ThumbnailToggle` eye button is no longer shown. `v g` / `v l` / `v w` / `v t` switch modes
 and `+` / `-` still zoom (`useZoomKeybinds`).
 
-The choice is stored in the interface local forage's `viewConfig`, beside the sidebar's
-open state (`hooks/LocalForage.ts`), so it's per browser and per list: the landing page and
-the Scenes page remember their own.
+The choice is stored with the rest of the list's look, in `localStorage` per `View`
+(`List/viewDefaults.ts`), so it's per device and per list: the landing page, the Scenes
+page and studios' Scenes tabs (all studios together) each remember their own. It's read
+before the first query, so it isn't in the asynchronous interface local forage.
 
 ### Filter chips on the scene list
 
@@ -457,14 +466,71 @@ On every list's toolbar the saved filters dropdown comes first, before the searc
 phone, centred on a row of its own above it, so the buttons after the search fit on one
 row: `toolbar-search.scss`), and
 its button names the saved filter being shown, or reads "Saved filters" dimmed
-(`SavedFilterDropdown`'s fork `toggleLabel`). `useActiveSavedFilter`
-(`List/activeSavedFilter.ts`) finds it: the saved filter that, loaded the way the dropdown
-loads one, gives the same search, sort and criteria. The page, page size, display mode and
-zoom don't count. Change the search, sort or a criterion and it reads "Saved filters"
-again. The bookmark, name and chevron are spaced by a flex gap, with the global
+(`SavedFilterPanelDropdown`'s `toggleLabel`). `useActiveSavedFilter`
+(`List/activeSavedFilter.ts`) finds it: the saved filter that, loaded the way the panel
+loads one, gives the same search and criteria. Sort, page, page size, display mode and
+zoom don't count. Change the search or a criterion and it reads "Saved filters"
+again: changed, it's a different filter, not that saved one. The bookmark, name and chevron are spaced by a flex gap, with the global
 `.fa-icon` side margins zeroed, so the padding is even. The button is a fixed 12rem
 (also 12rem on a phone) whatever the name, so the row doesn't shift when it changes; a longer
 name is ellipsised.
+
+### The saved filter panel
+
+The toolbar's popover and the sidebar's "Saved filters" section are one component
+(`List/SavedFilterPanel.tsx`), with the display options' popover surface and headings but no
+trays. Saved filters come first (find, then the list), since switching is the common act;
+"No filter" always heads the list (tap: clears criteria and search). A row is filled only
+when what's set is exactly it: No filter when nothing is, a saved filter when its criteria and
+search match (one with neither, only a stored sort, never counts: No filter does); change
+anything and no row is. The last row,
+"Save current filters…", names a new one in place. Each row has a bookmark first (filled
+red, as the toolbar's, when the row is what's set; outlined otherwise; tapped, it overwrites
+the saved filter with the current filters: one tap, no confirm, a toast; No filter and the
+unsaved default keep its room empty so names line up), then the name (tap to load; the one
+showing is also filled, red in the pb theme), the default star (on the right, so an empty
+star doesn't read as "not applied"), and ⋯, which pops up a menu (a Dropdown,
+`popperConfig` fixed so the scrolling list can't clip it, not portalled so the toolbar's
+popover stays open) with Rename (the row becomes a name field) and Delete (confirms in the
+row). Text follows the toolbar's 1rem
+rather than the popover's 0.875rem, and hover fills the whole row (`saved-filter-panel.scss`).
+Exactly one
+star is filled: the page's default, "No filter"'s when none is set. An empty star moves the
+default to its row; a filled one clears it (back to "No filter"), except "No filter"'s, which
+does nothing. A default that is no saved filter (an empty one counts as saved only when it's linked to an
+empty saved filter) gets an "Unsaved default" row (star, save
+as, reset). Overwriting a default saved filter, here or in the filter dialog
+(`useSaveFilterFollowingDefaults`), updates the default; deleting it clears it. Why:
+[0017](../decisions/0017-default-filter-follows.md).
+
+### Saved filters are only filters; every list remembers its look
+
+Loading a saved filter (toolbar, sidebar or filter dialog) applies its criteria and search
+and goes to page 1; sort, direction, view, zoom and page size stay
+(`ListFilterModel.applySavedCriteria`). A list's default filter likewise supplies only
+criteria and search. Saving and the star store no more than that;
+`scripts/strip-saved-filters` removes the rest from filters saved before. A front page
+(`/home`) row built from such a filter has the built-in sort and size.
+
+Every list with a `View` (`List/viewDefaults.ts`) remembers each of
+those changed on it, per device, in `localStorage` under `stash-list-view.<view>`. A `View`
+is a top-level page or a kind of detail tab, so `/scenes`, `/studios` and studios' Scenes
+tabs (`studio_scenes`) each have their own, and all studios share the last. Until changed, a
+list has its built-in defaults, except the scenes lists in `PAGE_DEFAULTS`: created at,
+newest; grid; zoom 4; 20 per page (a group's Scenes tab keeps the group's scene order). The
+URL overrides for a visit, and such a list's URL always names sort direction, view, zoom
+and page size. Why: [0015](../decisions/0015-saved-filters-carry-only-filters.md).
+
+### Back undoes list changes
+
+Criteria, search, loading a saved filter, paging, sort and view each add a history entry
+(`List/filterHistory.ts`); card size and page size replace the current one, and Back leaves
+them as they are. Each entry records the sort and view the list remembered while it showed,
+and Back or Forward put those back. One edit is one entry: a search until the field loses
+focus, a duration or age slider until something else changes. The Edit filter dialog closes
+on Back. Back and Forward also return to the scroll position (`List/scrollRestore.ts`), and a
+detail page's tab switch is an entry of its own. Why:
+[0016](../decisions/0016-back-undoes-list-changes.md).
 
 ### Search bar
 

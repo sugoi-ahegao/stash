@@ -28,7 +28,9 @@ import {
 import { useCompare, usePrevious } from "src/hooks/state";
 import { CriterionType } from "src/models/list-filter/types";
 import { useToast } from "src/hooks/Toast";
-import { useConfigureUI, useSaveFilter } from "src/core/StashService";
+import { useClosedByBack } from "./filterHistory"; // fork
+import { useConfigureUI } from "src/core/StashService";
+import { useSaveFilterFollowingDefaults } from "./savedFilterDefault"; // fork
 import {
   FilterMode,
   SavedFilterDataFragment,
@@ -260,7 +262,7 @@ export const EditFilterDialog: React.FC<IEditFilterProps> = ({
 
   const [showLoadDialog, setShowLoadDialog] = useState(false);
 
-  const saveFilter = useSaveFilter();
+  const saveFilter = useSaveFilterFollowingDefaults(filter.mode); // fork
 
   const { criteria } = currentFilter;
 
@@ -476,12 +478,7 @@ export const EditFilterDialog: React.FC<IEditFilterProps> = ({
   function onLoadFilter(f: SavedFilterDataFragment) {
     const newFilter = filter.clone();
 
-    newFilter.currentPage = 1;
-    // #1795 - reset search term if not present in saved filter
-    newFilter.searchTerm = "";
-    newFilter.configureFromSavedFilter(f);
-    // #1507 - reset random seed when loaded
-    newFilter.randomSeed = -1;
+    newFilter.applySavedCriteria(f); // fork
 
     onApply(newFilter);
     notifySavedFilterLoaded({
@@ -637,7 +634,11 @@ export function useShowEditFilter(props: {
   showModal: (content: React.ReactNode) => void;
   closeModal: () => void;
 }) {
-  const { filter, setFilter, showModal, closeModal } = props;
+  const { filter, setFilter } = props;
+  const { showModal, closeModal } = useClosedByBack(
+    props.showModal,
+    props.closeModal
+  ); // fork
 
   const showEditFilter = useCallback(
     (editingCriterion?: string) => {

@@ -677,9 +677,19 @@ html[data-theme="pb"] {
     color: $pb-muted;
   }
 
-  .saved-filter-toggle.active > .fa-icon:first-child {
+  .saved-filter-toggle.has-saved > .fa-icon:first-child,
+  .saved-filter-icon.is-applied {
     color: $pb-red;
     filter: drop-shadow(0 0 4px rgba(255, 31, 61, 0.6));
+  }
+
+  // what's chosen in the display options and saved filter popovers: the red
+  // fill of a chosen menu item (.dropdown-item.active), not Blueprint's blue
+  .display-options-segmented button.active,
+  .saved-filter-row.showing,
+  .saved-filter-row.showing:hover {
+    background-color: rgba(255, 31, 61, 0.25);
+    box-shadow: none;
   }
 
   // the toolbar's search bar (List/toolbar-search.scss): set a shade below the

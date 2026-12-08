@@ -1,34 +1,30 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import { Button } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
-import { useInterfaceLocalForage } from "src/hooks/LocalForage";
 import { DisplayMode } from "src/models/list-filter/types";
 import { Icon } from "../Shared/Icon";
+import { readRemembered, writeRemembered } from "./viewDefaults";
 import { View } from "./views";
 
 // Scene lists can hide their card thumbnails, leaving the text. Hidden is the
-// default. The choice is remembered per list in this browser (the interface
-// local forage, beside the sidebar's), so the landing page and the scenes
-// page keep their own.
+// default. The choice is remembered per list on this device, with the rest of
+// the list's look (viewDefaults.ts): the landing page and the scenes page keep
+// their own, and all studios share one.
 export function useShowThumbnails(
   view: View | undefined
 ): [boolean, (show: boolean) => void] {
-  const [{ data }, setData] = useInterfaceLocalForage();
-  const show = (view && data?.viewConfig?.[view]?.showThumbnails) ?? false;
+  const read = () => (view && readRemembered(view).showThumbnails) ?? false;
+  const [state, setState] = useState(() => ({ view, show: read() }));
+  const show = state.view === view ? state.show : read();
 
   const setShow = useCallback(
     (v: boolean) => {
       if (!view) return;
-      setData((prev) => ({
-        ...prev,
-        viewConfig: {
-          ...prev.viewConfig,
-          [view]: { ...prev.viewConfig?.[view], showThumbnails: v },
-        },
-      }));
+      writeRemembered(view, { showThumbnails: v });
+      setState({ view, show: v });
     },
-    [view, setData]
+    [view]
   );
 
   return [show, setShow];

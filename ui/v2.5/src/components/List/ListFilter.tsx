@@ -74,7 +74,10 @@ export const SearchTermInput: React.FC<{
     setLocalInput(value);
 
     if (!value) {
+      // fork: a pending search mustn't land after the clear (Back history)
+      searchCallback.cancel();
       onClear();
+      return;
     }
 
     searchCallback(value);

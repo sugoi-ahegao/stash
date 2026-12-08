@@ -1,6 +1,11 @@
 import localForage from "localforage";
 import isEqual from "lodash-es/isEqual";
-import React, { Dispatch, SetStateAction, useEffect } from "react";
+import React, {
+  Dispatch,
+  SetStateAction,
+  useCallback, // fork
+  useEffect,
+} from "react";
 import { View } from "src/components/List/views";
 import { ConfigImageLightboxInput } from "src/core/generated-graphql";
 
@@ -12,8 +17,6 @@ interface IInterfaceQueryConfig {
 
 export interface IViewConfig {
   showSidebar?: boolean;
-  // fork: see components/List/ThumbnailToggle.tsx
-  showThumbnails?: boolean;
 }
 
 type IQueryConfig = Record<string, IInterfaceQueryConfig>;
@@ -37,6 +40,13 @@ interface ILocalForage<T> {
 
 const Loading: Record<string, boolean> = {};
 const Cache: Record<string, object> = {};
+
+// fork: every instance of a key shows the one cached value. Each used to keep
+// its own and write it back on its next render, undoing the others' changes
+const Instances: Record<string, Set<() => void>> = {};
+function notify(key: string) {
+  for (const update of Instances[key] ?? []) update();
+}
 
 export function useLocalForage<T extends {}>(
   key: string,
@@ -67,6 +77,7 @@ export function useLocalForage<T extends {}>(
       } finally {
         Loading[key] = false;
         setLoading(false);
+        notify(key); // fork
       }
     }
 
@@ -77,19 +88,38 @@ export function useLocalForage<T extends {}>(
     }
   }, [loading, key, defaultValue]);
 
+  // fork
   useEffect(() => {
-    if (!isEqual(Cache[key], data)) {
-      Cache[key] = {
-        ...Cache[key],
-        ...data,
-      };
+    const update = () => {
+      setData(Cache[key] as T);
+      setLoading(Loading[key]);
+    };
+    Instances[key] ??= new Set();
+    const instances = Instances[key];
+    instances.add(update);
+    // it may have changed between rendering and now
+    if (Cache[key]) update();
+    return () => {
+      instances.delete(update);
+    };
+  }, [key]);
+
+  // fork: a change starts from the cached value, not this instance's
+  const set = useCallback<Dispatch<SetStateAction<T>>>(
+    (value) => {
+      const prev = Cache[key] as T;
+      const next = value instanceof Function ? value(prev) : value;
+      if (isEqual(prev, next)) return;
+      Cache[key] = { ...prev, ...next };
       localForage.setItem(key, Cache[key]);
-    }
-  });
+      notify(key);
+    },
+    [key]
+  );
 
   const isLoading = loading || loading === undefined;
 
-  return [{ data, error, loading: isLoading }, setData];
+  return [{ data, error, loading: isLoading }, set]; // fork
 }
 
 export const useInterfaceLocalForage = () =>

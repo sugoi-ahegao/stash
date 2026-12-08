@@ -159,7 +159,7 @@
 // the global .fa-icon side margins and the parts are spaced by the gap.
 // One fixed width whatever the name, so the row doesn't shift when it
 // changes; a longer name is ellipsised.
-.saved-filter-toggle.dropdown-toggle {
+.btn.saved-filter-toggle {
   align-items: center;
   display: inline-flex;
   gap: 0.5rem;
@@ -181,7 +181,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 
-  .saved-filter-toggle.active & {
+  .saved-filter-toggle.has-saved & {
     font-weight: 600;
     opacity: 1;
   }
@@ -193,12 +193,12 @@
   opacity: 0.6;
 }
 
-.saved-filter-toggle.active > .fa-icon:first-child {
+.saved-filter-toggle.has-saved > .fa-icon:first-child {
   color: $primary;
 }
 
 @include media-breakpoint-down(xs) {
-  .saved-filter-toggle.dropdown-toggle {
+  .btn.saved-filter-toggle {
     width: 12rem;
   }
 

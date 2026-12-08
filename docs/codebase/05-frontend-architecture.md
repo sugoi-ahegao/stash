@@ -72,6 +72,14 @@ this together and additionally provides: selection helpers, modal state, page-ch
 scroll-to-top, `useEnsureValidPage` (clamps the page when the result shrinks), and the
 list keyboard shortcuts.
 
+### The URL and history
+
+`useFilterURL` (`components/List/util.ts`) is both directions: `setFilter` writes the URL,
+and an effect on the location reads it back into the filter. Whether a write pushes or
+replaces is `components/List/filterHistory.ts`
+([0016](../decisions/0016-back-undoes-list-changes.md)): card size and page size replace,
+the rest pushes. A `setFilter` the user didn't ask for passes `{ replace: true }`.
+
 ### `filterHook` — the sub-list mechanism
 
 `QueryResultContext` accepts a `filterHook` that transforms the filter before querying.
@@ -239,7 +247,9 @@ the backend stores it as an opaque map, so adding a key needs no Go change, no m
 and no schema change. Write with the `configureUI` mutation.
 
 It holds `frontPageContent`, `defaultFilters` (per `View`), rating system options, preview
-volume, and per-view saved UI options.
+volume, and per-view saved UI options. (Fork: on every list a default filter supplies
+only criteria and search; doc 07, "Saved filters are only filters". A default may carry
+`savedFilterId`; write it through `components/List/savedFilterDefault.ts`.)
 
 ⚠️ Comment in `config.ts:14`: *"double capitals aren't converted correctly in the backend"*.
 Avoid keys like `showURLs` — use `showUrls`.

@@ -7,6 +7,7 @@ import { Option, SidebarListFilter } from "./SidebarListFilter";
 import TextUtils from "src/utils/text";
 import { DoubleRangeInput } from "src/components/Shared/DoubleRangeInput";
 import { useDebounce } from "src/hooks/debounce";
+import { settleEdit } from "../filterHistory"; // fork
 import { FormattedMessage } from "react-intl";
 import { DurationCriterionOption } from "src/models/list-filter/scenes";
 
@@ -225,6 +226,7 @@ export const SidebarDurationFilter: React.FC<ISidebarFilter> = ({
 
   // Debounced filter update
   function updateFilter(min: number, max: number) {
+    settleEdit(`slider:${option.type}`); // fork
     // If slider is at full range (0 to max), remove the filter entirely
     if (min === 0 && max >= MAX_DURATION) {
       setFilter(filter.removeCriterion(option.type));

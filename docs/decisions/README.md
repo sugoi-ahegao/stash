@@ -20,6 +20,9 @@ purpose. Each one is short: the problem, what was chosen, what it costs.
 | 0012 | [Falcon copies run on its own runner, not Stash's job queue](0012-falcon-own-copy-runner.md) | 2026-11-24 |
 | 0013 | [The Falcon extension's pages are built with Vite, and the panel runs in an iframe](0013-falcon-extension-built-panel-in-iframe.md) | 2026-12-03 |
 | 0014 | [A phone reaches dev servers through Tailscale Serve on Windows, with WSL left in NAT mode](0014-phone-over-tailscale-serve.md) | 2026-12-04 |
+| 0015 | [Saved filters carry only filters; how a list looks belongs to the page and device](0015-saved-filters-carry-only-filters.md) | 2026-12-04 |
+| 0016 | [Back undoes changes to a list, all but card and page size](0016-back-undoes-list-changes.md) | 2026-12-04 |
+| 0017 | [One saved filter panel; a page's default filter is a copy that follows the saved filter it came from](0017-default-filter-follows.md) | 2026-12-04 |
 
 ## Adding one
 

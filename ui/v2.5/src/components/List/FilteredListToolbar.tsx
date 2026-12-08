@@ -13,7 +13,7 @@ import {
 import { Button, ButtonToolbar } from "react-bootstrap";
 import { View } from "./views";
 import { IListSelect, useFilterOperations } from "./util";
-import { SavedFilterDropdown } from "./SavedFilterList";
+import { SavedFilterPanelDropdown } from "./SavedFilterPanel"; // fork
 import { FilterButton } from "./Filters/FilterButton";
 import { Icon } from "../Shared/Icon";
 import { faChevronDown, faTimes } from "@fortawesome/free-solid-svg-icons";
@@ -210,13 +210,13 @@ export const FilteredListToolbar: React.FC<IFilteredListToolbar> = ({
         <>
           {/* fork: saved filters before the search, naming the one shown */}
           {filterable && (
-            <SavedFilterDropdown
+            <SavedFilterPanelDropdown
               filter={filter}
               onSetFilter={setFilter}
               view={view}
               menuPortalTarget={menuPortalTarget}
               toggleClassName={cx("saved-filter-toggle", {
-                active: !!activeSavedFilter,
+                "has-saved": !!activeSavedFilter,
               })}
               toggleLabel={
                 <span className="saved-filter-toggle-name">

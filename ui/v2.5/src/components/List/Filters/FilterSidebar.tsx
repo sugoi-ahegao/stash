@@ -3,7 +3,7 @@ import { FormattedMessage } from "react-intl";
 import { SidebarSection } from "src/components/Shared/Sidebar";
 import { ListFilterModel } from "src/models/list-filter/filter";
 import { SearchTermInput } from "../ListFilter";
-import { SidebarSavedFilterList } from "../SavedFilterList";
+import { SavedFilterPanel } from "../SavedFilterPanel"; // fork
 import { View } from "../views";
 import useFocus from "src/utils/focus";
 import ScreenUtils from "src/utils/screen";
@@ -64,10 +64,12 @@ export const FilteredSidebarHeader: React.FC<{
         text={<FormattedMessage id="search_filter.saved_filters" />}
         sectionID={savedFiltersSectionID}
       >
-        <SidebarSavedFilterList
+        {/* fork: the same panel as the toolbar's */}
+        <SavedFilterPanel
           filter={filter}
           onSetFilter={setFilter}
           view={view}
+          source="sidebar"
         />
       </SidebarSection>
     </>

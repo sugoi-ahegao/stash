@@ -14,6 +14,7 @@ import {
   useQueryResult,
   useScrollToTopOnPageChange,
 } from "./util";
+import { useRestoreScroll } from "./scrollRestore"; // fork
 import { useConfigurationContext } from "src/hooks/Config";
 
 interface IFilteredItemList<
@@ -45,7 +46,7 @@ export function useFilteredItemList<
     filter,
     ...props.queryResultProps,
   });
-  const { result, items, totalCount, pages, metadataInfo } = queryResult;
+  const { result, items, pages, metadataInfo } = queryResult;
 
   const listSelect = useListSelect(items);
   const { onSelectAll, onSelectNone, onInvertSelection } = listSelect;
@@ -59,8 +60,17 @@ export function useFilteredItemList<
   // scroll to the top of the page when the page changes
   useScrollToTopOnPageChange(filter.currentPage, result.loading);
 
+  // fork: after the one above, so Back's position wins
+  useRestoreScroll(filter, result.loading, props.filterStateProps.useURL);
+
   // ensure that the current page is valid
-  useEnsureValidPage(filter, totalCount, setFilter);
+  // fork: against this filter's own count (0 while loading). totalCount is still
+  // the previous filter's when Back lands on page 3, and would clamp it
+  useEnsureValidPage(
+    filter,
+    props.queryResultProps.getCount(result),
+    setFilter
+  );
 
   const showEditFilter = useShowEditFilter({
     showModal,

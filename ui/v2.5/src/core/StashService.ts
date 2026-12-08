@@ -2333,9 +2333,9 @@ export const useSaveFilter = () => {
           id,
           mode: filter.mode,
           name,
-          find_filter: filterCopy.makeFindFilter(),
+          // fork: only criteria and search (docs/decisions/0015)
+          find_filter: { q: filterCopy.searchTerm },
           object_filter: filterCopy.makeSavedFilter(),
-          ui_options: filterCopy.makeSavedUIOptions(),
         },
       },
     });

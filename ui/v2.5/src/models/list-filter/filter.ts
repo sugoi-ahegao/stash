@@ -40,6 +40,15 @@ const DEFAULT_PARAMS = {
   itemsPerPage: 40,
 };
 
+// fork: a page's own defaults for how its list looks (List/viewDefaults.ts)
+export interface IViewDefaults {
+  sortBy?: string;
+  sortDirection: SortDirectionEnum;
+  displayMode: DisplayMode;
+  zoomIndex: number;
+  itemsPerPage: number;
+}
+
 // TODO: handle customCriteria
 export class ListFilterModel {
   public readonly mode: FilterMode;
@@ -55,6 +64,7 @@ export class ListFilterModel {
   public criteria: Array<Criterion> = [];
   public randomSeed = -1;
   private defaultZoomIndex: number = 1;
+  public viewDefaults?: IViewDefaults; // fork
 
   public constructor(
     mode: FilterMode,
@@ -88,6 +98,18 @@ export class ListFilterModel {
     }
   }
 
+  // fork: starts the filter from a page's defaults. Its URL then spells all of
+  // them out, as what a missing parameter means differs between devices
+  public setViewDefaults(defaults: IViewDefaults) {
+    this.viewDefaults = defaults;
+    this.sortBy = defaults.sortBy;
+    this.sortDirection = defaults.sortDirection;
+    this.displayMode =
+      this.offeredDisplayMode(defaults.displayMode) ?? this.displayMode;
+    this.zoomIndex = defaults.zoomIndex;
+    this.itemsPerPage = defaults.itemsPerPage;
+  }
+
   // fork: a saved view or URL can hold a mode this list no longer offers (the
   // removed Collections mode), which would otherwise render nothing
   private offeredDisplayMode(mode: DisplayMode | undefined) {
@@ -106,9 +128,11 @@ export class ListFilterModel {
   }
 
   public empty() {
-    return new ListFilterModel(this.mode, this.config, {
+    const ret = new ListFilterModel(this.mode, this.config, {
       defaultZoomIndex: this.defaultZoomIndex,
     });
+    if (this.viewDefaults) ret.setViewDefaults(this.viewDefaults); // fork
+    return ret;
   }
 
   // returns a clone of the filter for metadata fetching
@@ -150,7 +174,8 @@ export class ListFilterModel {
         params.sortdir === "desc"
           ? SortDirectionEnum.Desc
           : SortDirectionEnum.Asc;
-    } else {
+    } else if (params.sortby !== undefined || !this.viewDefaults) {
+      // fork: with page defaults, a URL naming no sort keeps their direction
       // #3193 - sortdir undefined means asc
       // #3559 - unless sortby is date, then desc
       this.sortDirection =
@@ -326,6 +351,16 @@ export class ListFilterModel {
     }
   }
 
+  // fork: loading a saved filter takes its criteria and search only; sort,
+  // view, zoom and page size stay as the list has them
+  public applySavedCriteria(savedFilter: SavedFilterDataFragment) {
+    const loaded = this.clone();
+    loaded.configureFromSavedFilter(savedFilter);
+    this.criteria = loaded.criteria;
+    this.searchTerm = savedFilter.find_filter?.q ?? "";
+    this.currentPage = 1;
+  }
+
   private setRandomSeed() {
     if (this.sortBy === "random") {
       // #321 - set the random seed if it is not set
@@ -346,6 +381,17 @@ export class ListFilterModel {
     }
 
     return this.sortBy;
+  }
+
+  // fork: see setViewDefaults
+  private explicitViewParams(): IEncodedParams {
+    if (!this.viewDefaults) return {};
+    return {
+      perPage: String(this.itemsPerPage),
+      sortdir: this.sortDirection === SortDirectionEnum.Desc ? "desc" : "asc",
+      disp: String(this.displayMode),
+      z: String(this.zoomIndex),
+    };
   }
 
   // Returns query parameters with necessary parts URL-encoded
@@ -400,6 +446,7 @@ export class ListFilterModel {
           ? String(this.zoomIndex)
           : undefined,
       c: encodedCriteria,
+      ...this.explicitViewParams(), // fork
     };
   }
 

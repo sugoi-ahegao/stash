@@ -25,11 +25,16 @@
   min-width: 19rem;
 
   .popover-body {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
     padding: 1.25rem 1.35rem;
   }
+}
+
+// Headed sections; the saved filter panel's too.
+.popover.display-options .popover-body,
+.saved-filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
 
   section {
     display: flex;

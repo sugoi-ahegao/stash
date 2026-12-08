@@ -3,6 +3,7 @@ import { Counter } from "../Counter";
 import { useCallback, useEffect } from "react";
 import { useHistory } from "react-router-dom";
 import { PatchComponent } from "src/patch";
+import { pushTab } from "src/components/List/filterHistory"; // fork
 
 export const TabTitleCounter: React.FC<{
   messageID: string;
@@ -45,7 +46,7 @@ export function useTabKey(props: {
       }
       if (newTabKey === activeTabKey) return;
 
-      history.replace(`${baseURL}/${newTabKey}`);
+      pushTab(history, `${baseURL}/${newTabKey}`); // fork
     },
     [activeTabKey, defaultTabKey, validTabs, history, baseURL]
   );

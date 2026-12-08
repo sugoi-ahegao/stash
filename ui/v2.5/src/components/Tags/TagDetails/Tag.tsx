@@ -44,7 +44,7 @@ import { ExpandCollapseButton } from "src/components/Shared/CollapseButton";
 import { FavoriteIcon } from "src/components/Shared/FavoriteIcon";
 import { AliasList } from "src/components/Shared/DetailsPage/AliasList";
 import { HeaderImage } from "src/components/Shared/DetailsPage/HeaderImage";
-import { goBackOrReplace } from "src/utils/history";
+import { leaveDetailPage } from "src/components/List/filterHistory"; // fork
 import { PatchComponent } from "src/patch";
 
 interface IProps {
@@ -419,7 +419,7 @@ const TagPage: React.FC<IProps> = PatchComponent(
         return;
       }
 
-      goBackOrReplace(history, "/tags");
+      leaveDetailPage(history, "/tags"); // fork
     }
 
     function renderDeleteAlert() {

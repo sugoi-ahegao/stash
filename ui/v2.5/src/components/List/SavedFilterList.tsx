@@ -604,12 +604,7 @@ export const SavedFilterList: React.FC<ISavedFilterListProps> = ({
   function filterClicked(f: SavedFilterDataFragment) {
     const newFilter = filter.clone();
 
-    newFilter.currentPage = 1;
-    // #1795 - reset search term if not present in saved filter
-    newFilter.searchTerm = "";
-    newFilter.configureFromSavedFilter(f);
-    // #1507 - reset random seed when loaded
-    newFilter.randomSeed = -1;
+    newFilter.applySavedCriteria(f); // fork
 
     onSetFilter(newFilter);
     notifySavedFilterLoaded({
@@ -868,6 +863,7 @@ const SavedFilters: React.FC<{
   );
 };
 
+// fork: unused, as is SavedFilterDropdown below: both are SavedFilterPanel.tsx
 export const SidebarSavedFilterList: React.FC<ISavedFilterListProps> = ({
   filter,
   onSetFilter,
@@ -1032,12 +1028,7 @@ export const SidebarSavedFilterList: React.FC<ISavedFilterListProps> = ({
   function filterClicked(f: SavedFilterDataFragment) {
     const newFilter = filter.clone();
 
-    newFilter.currentPage = 1;
-    // #1795 - reset search term if not present in saved filter
-    newFilter.searchTerm = "";
-    newFilter.configureFromSavedFilter(f);
-    // #1507 - reset random seed when loaded
-    newFilter.randomSeed = -1;
+    newFilter.applySavedCriteria(f); // fork
 
     setCurrentSavedFilter({ id: f.id, set: true });
     onSetFilter(newFilter);

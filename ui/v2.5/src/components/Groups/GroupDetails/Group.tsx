@@ -43,7 +43,7 @@ import { Button, Tab, Tabs } from "react-bootstrap";
 import { GroupSubGroupsPanel } from "./GroupSubGroupsPanel";
 import { GroupPerformersPanel } from "./GroupPerformersPanel";
 import { Icon } from "src/components/Shared/Icon";
-import { goBackOrReplace } from "src/utils/history";
+import { leaveDetailPage } from "src/components/List/filterHistory"; // fork
 import { PatchComponent } from "src/patch";
 
 const validTabs = ["default", "scenes", "performers", "subgroups"] as const;
@@ -286,7 +286,7 @@ const GroupPage: React.FC<IProps> = PatchComponent(
         return;
       }
 
-      goBackOrReplace(history, "/groups");
+      leaveDetailPage(history, "/groups"); // fork
     }
 
     function toggleEditing(value?: boolean) {

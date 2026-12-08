@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""One-off cleanup (docs/decisions/0015): leave saved filters, and the pages'
+default filters, with only their criteria and search. Drops sort, direction,
+page, page size, display mode and zoom.
+
+    scripts/strip-saved-filters PORT --dry-run   # what would change
+    scripts/strip-saved-filters PORT             # change it
+
+What was there is first written to .local/, one file per run. Not a migration:
+those may only create the fork's own tables. STASH_API_KEY for a server that
+wants one.
+"""
+
+import argparse
+import json
+import os
+import pathlib
+import time
+import urllib.request
+
+FIELDS = "id mode name find_filter { q page per_page sort direction } object_filter ui_options"
+
+parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+parser.add_argument("port", type=int)
+parser.add_argument("--dry-run", action="store_true")
+args = parser.parse_args()
+
+
+def gql(query, variables=None):
+    headers = {"Content-Type": "application/json"}
+    if os.environ.get("STASH_API_KEY"):
+        headers["ApiKey"] = os.environ["STASH_API_KEY"]
+    body = json.dumps({"query": query, "variables": variables or {}}).encode()
+    url = f"http://localhost:{args.port}/graphql"
+    with urllib.request.urlopen(urllib.request.Request(url, body, headers)) as r:
+        res = json.load(r)
+    if res.get("errors"):
+        raise SystemExit(res["errors"])
+    return res["data"]
+
+
+def dropped(f):
+    """what a filter holds besides its criteria and search"""
+    find = f.get("find_filter") or {}
+    out = {
+        k: v for k, v in find.items() if k not in ("q", "__typename") and v is not None
+    }
+    out.update(f.get("ui_options") or {})
+    return out
+
+
+def kept(f):
+    return {
+        "mode": f["mode"],
+        "find_filter": {"q": (f.get("find_filter") or {}).get("q") or ""},
+        "object_filter": f.get("object_filter"),
+        "ui_options": None,
+    }
+
+
+data = gql(f"{{ findSavedFilters {{ {FIELDS} }} configuration {{ ui }} }}")
+saved = data["findSavedFilters"]
+defaults = data["configuration"]["ui"].get("defaultFilters") or {}
+defaults = {view: d for view, d in defaults.items() if d}
+
+# a front page row built from a saved filter took its sort and page size from it:
+# marked, as those rows now use the built-in ones
+rows = data["configuration"]["ui"].get("frontPageContent") or []
+on_front_page = {str(r["savedFilterId"]) for r in rows if r.get("savedFilterId")}
+
+saved_changes = [f for f in saved if dropped(f)]
+default_changes = {view: d for view, d in defaults.items() if dropped(d)}
+
+for f in saved_changes:
+    row = " [front-page row]" if f["id"] in on_front_page else ""
+    print(f"saved #{f['id']} {f['mode']} {f['name']!r}{row}: drop {dropped(f)}")
+for view, d in default_changes.items():
+    print(f"default of {view}: drop {dropped(d)}")
+print(
+    f"{len(saved_changes)} of {len(saved)} saved filters, "
+    f"{len(default_changes)} of {len(defaults)} default filters to change"
+)
+
+if not args.dry_run and (saved_changes or default_changes):
+    local = pathlib.Path(__file__).resolve().parent.parent / ".local"
+    local.mkdir(exist_ok=True)
+    backup = local / f"saved-filters-before-{args.port}-{int(time.time())}.json"
+    backup.write_text(json.dumps(data, indent=1))
+    print(f"backed up to {backup}")
+
+    for f in saved_changes:
+        gql(
+            "mutation($input: SaveFilterInput!) { saveFilter(input: $input) { id } }",
+            {"input": {"id": f["id"], "name": f["name"], **kept(f)}},
+        )
+    for view, d in default_changes.items():
+        value = kept(d)
+        if d.get("savedFilterId"):
+            value["savedFilterId"] = d["savedFilterId"]
+        gql(
+            "mutation($key: String!, $value: Any) { configureUISetting(key: $key, value: $value) }",
+            {"key": f"defaultFilters.{view}", "value": value},
+        )
+    print("done")
+
+# what is now (or would be) the same filter twice; nothing is deleted
+alike = {}
+for f in saved:
+    k = kept(f)
+    key = json.dumps(
+        [k["mode"], k["find_filter"], k["object_filter"] or {}], sort_keys=True
+    )
+    alike.setdefault(key, []).append(f"#{f['id']} {f['name']!r}")
+    if not k["find_filter"]["q"] and not k["object_filter"]:
+        print(f"empty (no criteria, no search): #{f['id']} {f['name']!r}")
+for names in alike.values():
+    if len(names) > 1:
+        print("identical: " + ", ".join(names))

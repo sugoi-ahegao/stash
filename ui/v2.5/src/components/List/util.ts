@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Mousetrap from "mousetrap";
-import { ListFilterModel } from "src/models/list-filter/filter";
+import { IViewDefaults, ListFilterModel } from "src/models/list-filter/filter";
 import { useHistory, useLocation } from "react-router-dom";
 import { isEqual, isFunction } from "lodash-es";
 import { QueryResult } from "@apollo/client";
 import { IHasID } from "src/utils/data";
 import { useConfigurationContext } from "src/hooks/Config";
 import { View } from "./views";
+import { useFilterFollowsDefaults, useViewDefaults } from "./viewDefaults"; // fork
+import {
+  entryFilter,
+  entryLook,
+  IHistoryOptions,
+  ILook,
+  showsSameResults,
+  steppedWithinList,
+  useFilterHistory,
+} from "./filterHistory"; // fork
 import { usePrevious } from "src/hooks/state";
 import * as GQL from "src/core/generated-graphql";
 import { DisplayMode } from "src/models/list-filter/types";
@@ -19,36 +29,44 @@ function locationEquals(
   return loc1 && loc1.pathname === loc2.pathname && loc1.search === loc2.search;
 }
 
+// fork: replace is for a change nobody made, which Back mustn't stop at
+export type SetFilter = (
+  value: ListFilterModel | ((prevState: ListFilterModel) => ListFilterModel),
+  options?: IHistoryOptions
+) => void;
+
 export function useFilterURL(
   filter: ListFilterModel,
   setFilter: React.Dispatch<React.SetStateAction<ListFilterModel>>,
   options?: {
     defaultFilter?: ListFilterModel;
     active?: boolean;
+    // fork: Back or Forward moved between two states of this list; the sort
+    // and view remembered while the one it went to showed
+    onStep?: (look: ILook | undefined) => void;
   }
 ) {
-  const { defaultFilter, active = true } = options ?? {};
+  const { defaultFilter, active = true, onStep } = options ?? {};
 
   const history = useHistory();
   const location = useLocation();
   const prevLocation = usePrevious(location);
 
+  const writeHistory = useFilterHistory(); // fork
+
   // when the filter changes, update the URL
-  const updateFilter = useCallback(
-    (
-      value: ListFilterModel | ((prevState: ListFilterModel) => ListFilterModel)
-    ) => {
+  const updateFilter: SetFilter = useCallback<SetFilter>(
+    (value, opts) => {
       const newFilter = isFunction(value) ? value(filter) : value;
 
       if (active) {
-        const newParams = newFilter.makeQueryParameters();
-        history.replace({ ...history.location, search: newParams });
+        writeHistory(filter, newFilter, opts); // fork
       } else {
         // set the filter without updating the URL
         setFilter(newFilter);
       }
     },
-    [history, active, setFilter, filter]
+    [writeHistory, active, setFilter, filter]
   );
 
   // This hook runs on every page location change (ie navigation),
@@ -60,8 +78,30 @@ export function useFilterURL(
 
     // re-init to load default filter on empty new query params
     if (!location.search) {
-      if (defaultFilter) updateFilter(defaultFilter.clone());
+      if (defaultFilter) {
+        updateFilter(defaultFilter.clone(), { replace: true }); // fork
+      }
       return;
+    }
+
+    // fork: Back and Forward within the list's own entries
+    const stepped = steppedWithinList(history.action, prevLocation, location);
+    if (stepped) {
+      const entry = entryFilter(filter, location.search);
+      // no Back that appears to do nothing; a jump from the history menu
+      // lands where it was sent
+      if (Math.abs(stepped) === 1 && showsSameResults(filter, entry)) {
+        history.go(stepped);
+        return;
+      }
+      onStep?.(entryLook(location));
+      // put the present sizes into that URL here: replacing from inside the
+      // state updater below makes React warn
+      const params = entry.makeQueryParameters();
+      if (`?${params}` !== location.search) {
+        history.replace({ ...history.location, search: params });
+        return;
+      }
     }
 
     // the query has changed, update filter if necessary
@@ -71,7 +111,7 @@ export function useFilterURL(
       if (!isEqual(newFilter, prevFilter)) {
         // filter may have changed if random seed was set, update the URL
         const newParams = newFilter.makeQueryParameters();
-        if (newParams !== location.search) {
+        if (`?${newParams}` !== location.search) {
           history.replace({ ...history.location, search: newParams });
         }
 
@@ -88,6 +128,8 @@ export function useFilterURL(
     setFilter,
     updateFilter,
     history,
+    filter, // fork
+    onStep, // fork
   ]);
 
   return { setFilter: updateFilter };
@@ -103,7 +145,10 @@ export function useDefaultFilter(emptyFilter: ListFilterModel, view?: View) {
 
       newFilter.currentPage = 1;
       try {
-        newFilter.configureFromSavedFilter(savedFilter);
+        // fork: where the list remembers its own look, the default filter is
+        // only its criteria and search, like any other saved filter
+        if (newFilter.viewDefaults) newFilter.applySavedCriteria(savedFilter);
+        else newFilter.configureFromSavedFilter(savedFilter);
       } catch (err) {
         console.log(err);
         // ignore
@@ -119,19 +164,41 @@ export function useDefaultFilter(emptyFilter: ListFilterModel, view?: View) {
   return { defaultFilter: retFilter };
 }
 
+// fork
+function newPageFilter(
+  filterMode: GQL.FilterMode,
+  config?: GQL.ConfigDataFragment,
+  defaultSort?: string,
+  viewDefaults?: Partial<IViewDefaults>
+) {
+  const ret = new ListFilterModel(filterMode, config, {
+    defaultSortBy: defaultSort,
+  });
+  if (viewDefaults) {
+    // the list's built-in defaults, with the page's and this device's over them
+    ret.setViewDefaults({
+      sortBy: ret.sortBy,
+      sortDirection: ret.sortDirection,
+      displayMode: ret.displayMode,
+      zoomIndex: ret.zoomIndex,
+      itemsPerPage: ret.itemsPerPage,
+      ...viewDefaults,
+    });
+  }
+  return ret;
+}
+
 function useEmptyFilter(props: {
   filterMode: GQL.FilterMode;
   defaultSort?: string;
   config?: GQL.ConfigDataFragment;
+  viewDefaults?: Partial<IViewDefaults>; // fork
 }) {
-  const { filterMode, defaultSort, config } = props;
+  const { filterMode, defaultSort, config, viewDefaults } = props;
 
   const emptyFilter = useMemo(
-    () =>
-      new ListFilterModel(filterMode, config, {
-        defaultSortBy: defaultSort,
-      }),
-    [config, filterMode, defaultSort]
+    () => newPageFilter(filterMode, config, defaultSort, viewDefaults), // fork
+    [config, filterMode, defaultSort, viewDefaults]
   );
 
   return emptyFilter;
@@ -159,22 +226,44 @@ export function useFilterState(
     defaultFilter: propDefaultFilter,
   } = props;
 
-  const [filter, setFilterState] = useState<ListFilterModel>(
-    () =>
-      new ListFilterModel(filterMode, config, { defaultSortBy: defaultSort })
+  const { defaults: viewDefaults, remember, restore } = useViewDefaults(view); // fork
+
+  const [filter, setFilterState] = useState<ListFilterModel>(() =>
+    newPageFilter(filterMode, config, defaultSort, viewDefaults)
   );
 
-  const emptyFilter = useEmptyFilter({ filterMode, defaultSort, config });
+  const emptyFilter = useEmptyFilter({
+    filterMode,
+    defaultSort,
+    config,
+    viewDefaults,
+  });
 
   const { defaultFilter: defaultFilterFromConfig } = useDefaultFilter(
     emptyFilter,
     view
   );
 
-  const { setFilter } = useFilterURL(filter, setFilterState, {
+  const { setFilter: setURLFilter } = useFilterURL(filter, setFilterState, {
     defaultFilter: propDefaultFilter ?? defaultFilterFromConfig,
     active: useURL,
+    // fork: Back undoes a sort or view, so the remembered one follows
+    onStep: restore,
   });
+
+  useFilterFollowsDefaults(emptyFilter.viewDefaults, setFilterState); // fork
+
+  // fork: every change made on the page comes through here (one read from the
+  // URL doesn't, Back and Forward aside), so this is where the page's look is
+  // remembered
+  const setFilter = useCallback<SetFilter>(
+    (value, options) => {
+      const newFilter = isFunction(value) ? value(filter) : value;
+      const look = remember(filter, newFilter);
+      setURLFilter(newFilter, { ...options, look });
+    },
+    [filter, remember, setURLFilter]
+  );
 
   return { filter, setFilter };
 }
@@ -622,13 +711,16 @@ export function useScrollToTopOnPageChange(
 export function useEnsureValidPage(
   filter: ListFilterModel,
   totalCount: number,
-  setFilter: React.Dispatch<React.SetStateAction<ListFilterModel>>
+  setFilter: SetFilter // fork
 ) {
   useEffect(() => {
     const totalPages = Math.ceil(totalCount / filter.itemsPerPage);
 
     if (totalPages > 0 && filter.currentPage > totalPages) {
-      setFilter((prevFilter) => prevFilter.changePage(totalPages));
+      // fork: replace, or Back would return to the page that doesn't exist
+      setFilter((prevFilter) => prevFilter.changePage(totalPages), {
+        replace: true,
+      });
     }
   }, [filter, totalCount, setFilter]);
 }

@@ -6,6 +6,7 @@ import { ListFilterModel } from "src/models/list-filter/filter";
 import { Option, SidebarListFilter } from "./SidebarListFilter";
 import { DoubleRangeInput } from "src/components/Shared/DoubleRangeInput";
 import { useDebounce } from "src/hooks/debounce";
+import { settleEdit } from "../filterHistory"; // fork
 
 interface ISidebarFilter {
   title?: React.ReactNode;
@@ -179,6 +180,7 @@ export const SidebarAgeFilter: React.FC<ISidebarFilter> = ({
 
   // Filter update
   function updateFilter(min: number, max: number) {
+    settleEdit(`slider:${option.type}`); // fork
     // If slider is at full range (18 to max), remove the filter entirely
     if (min === 18 && max >= MAX_AGE) {
       setFilter(filter.removeCriterion(option.type));
